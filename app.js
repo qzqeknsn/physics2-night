@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SCENES, makeMap, fmt } from './scenes.js?v=1798150000';
+import { SCENES, makeMap, fmt } from './scenes.js?v=1798151000';
 {
 const L = window.LEVELS, MCQ = window.MCQ, TH = window.THEORY;
 const $ = id => document.getElementById(id);
@@ -222,7 +222,7 @@ function aiOpen(s, key){
    <div class="airow"><textarea class="aiq" id="${key}-aq" rows="2" placeholder="Твой вопрос по задаче… (Enter — отправить)"></textarea><button class="go ais" data-k="${key}">➤</button></div><div class="muted aist" id="${key}-as"></div></div>`;
   s.chat.forEach(m => aiBubble(key, m.role, m.content));
   box.querySelectorAll('.aic').forEach(c => c.onclick = () => { $(`${key}-aq`).value = c.textContent; aiSend(s, key); });
-  getSample().then(x => { if (!x) $(`${key}-as`).innerHTML = `Чат с ИИ работает в версии сайта на Claude: <a href="${ART}" target="_blank" rel="noopener">открыть там</a> (нужен вход в claude.ai).`; });
+  getSample().then(x => { if (!x) $(`${key}-as`).textContent = 'Вопрос откроется в Claude в новой вкладке — условие задачи подставится само.'; });
   $(`${key}-aq`).focus();
 }
 function aiBubble(key, role, text){
@@ -232,7 +232,13 @@ function aiBubble(key, role, text){
 async function aiSend(s, key){
   const q = $(`${key}-aq`), text = q.value.trim(); if (!text || s.busy) return;
   const st = $(`${key}-as`), sample = await getSample();
-  if (!sample){ st.innerHTML = `Здесь ИИ недоступен. <a href="${ART}" target="_blank" rel="noopener">Открой сайт на Claude</a> — там чат работает.`; return; }
+  if (!sample){
+    const prompt = `${AI_SYS}\n\n${aiContext(s.t)}\n\nВОПРОС СТУДЕНТА: ${text}`.slice(0, 6000);
+    window.open('https://claude.ai/new?q=' + encodeURIComponent(prompt), '_blank', 'noopener');
+    aiBubble(key, 'user', text); q.value = '';
+    st.textContent = 'Открыл Claude в новой вкладке с условием этой задачи — ответ там. Если вопрос не подставился, вставь его вручную.';
+    return;
+  }
   q.value = ''; s.busy = true; s.chat.push({ role:'user', content:text }); aiBubble(key, 'user', text);
   const bot = aiBubble(key, 'assistant', 'Думаю…'); st.textContent = '';
   const msgs = s.chat.map((m, i) => ({ role:m.role, content: i === 0 ? `${AI_SYS}\n\n${aiContext(s.t)}\n\nВОПРОС СТУДЕНТА: ${m.content}` : m.content }));
