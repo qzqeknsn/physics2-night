@@ -313,36 +313,20 @@ const SENSEI = `<svg viewBox="0 0 200 230" aria-label="Вольта-сэнсэй
 let TEACH = { on:false, lang:'ru', voice:'', rate:1, idx:0, ctl:0, render:null };
 try { Object.assign(TEACH, JSON.parse(localStorage.getItem('p2-teach') || '{}'), { on:false, idx:0 }); } catch(e) {}
 const saveTeach = () => { try { localStorage.setItem('p2-teach', JSON.stringify({ lang:TEACH.lang, voice:TEACH.voice, rate:TEACH.rate })); } catch(e) {} };
-const synth = window.speechSynthesis;
-const voicesFor = lang => { try { return (synth?.getVoices() || []).filter(v => v.lang.toLowerCase().startsWith(lang)); } catch(e) { return []; } };
 function textOf(html){ const d = document.createElement('div'); d.innerHTML = html; d.querySelectorAll('div,code').forEach(e => { e.prepend(' '); e.append('. '); }); d.querySelectorAll('.fx span').forEach(e => e.append('; '));
   return d.textContent.replace(/\s+/g, ' ').replace(/\.\s*\./g, '.').replace(/:\s*\./g, ':').trim(); }
-const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹', SUB = '₀₁₂₃₄₅₆₇₈₉';
-function speakable(t, lang){
-  const ru = lang === 'ru';
-  t = t.replace(/×\s?10([⁻]?)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g, (m, neg, d) => { const n = [...d].map(c => SUP.indexOf(c)).join(''); return ru ? ` умножить на десять в степени ${neg ? 'минус ' : ''}${n}` : ` times ten to the ${neg ? 'minus ' : ''}${n}`; });
-  const R = ru
-   ? [['µC',' микрокулон'],['nC',' нанокулон'],['µF',' микрофарад'],['mH',' миллигенри'],['²',' в квадрате'],['³',' в кубе'],['√',' корень из '],['·',' на '],['×',' на '],['/',' делить на '],['=',' равно '],['≈',' примерно '],['→',', '],['Δ','дельта '],['ε₀','эпсилон ноль'],['μ₀','мю ноль'],['ε','эпсилон'],['μ','мю'],['Φ','фи'],['λ','лямбда'],['σ','сигма'],['ρ','ро'],['ω','омега'],['θ','тэта'],['τ','тау'],['π','пи'],['κ','каппа'],['Ω',' ом'],['°',' градусов'],['⟂',' перпендикулярно '],['∥',' параллельно '],['−',' минус '],['+',' плюс '],['∮','интеграл по контуру ']]
-   : [['µC',' microcoulombs'],['nC',' nanocoulombs'],['µF',' microfarads'],['mH',' millihenries'],['²',' squared'],['³',' cubed'],['√',' square root of '],['·',' times '],['×',' times '],['/',' over '],['=',' equals '],['≈',' approximately '],['→',', '],['Δ','delta '],['ε₀','epsilon naught'],['μ₀','mu naught'],['ε','epsilon'],['μ','mu'],['Φ','phi'],['λ','lambda'],['σ','sigma'],['ρ','rho'],['ω','omega'],['θ','theta'],['τ','tau'],['π','pi'],['κ','kappa'],['Ω',' ohms'],['°',' degrees'],['⟂',' perpendicular to '],['∥',' parallel to '],['−',' minus '],['∮','the closed integral of ']];
-  R.forEach(([a, b]) => { t = t.split(a).join(b); });
-  t = t.replace(/[₀-₉]/g, c => ' ' + SUB.indexOf(c)).replace(/[⁰-⁹⁻]/g, c => c === '⁻' ? ' минус ' : SUP.indexOf(c));
-  return t.replace(/\s+/g, ' ');
-}
-function teacherHTML(){ return `<div class="teacher"><div class="sensei" id="sensei">${SENSEI}</div><div class="tbox"><div class="bubble" id="bubble">Привет! Я <b>Вольта-сэнсэй</b>. Нажми «Объяснить» — расскажу тему голосом шаг за шагом и покажу всё на 3D-модели справа.</div>
-  <div class="trow"><button class="go" id="tplay">▶ Объяснить</button><button class="ghost" id="tstop" aria-label="Стоп">■</button><button class="ghost" id="tlang" title="Язык объяснения">RU</button><select id="tvoice" aria-label="Голос"></select><label class="rate">темп<input type="range" id="trate" min="0.7" max="1.4" step="0.05"></label></div></div></div>`; }
+function teacherHTML(){ return `<div class="teacher"><div class="sensei" id="sensei">${SENSEI}</div><div class="tbox"><div class="bubble" id="bubble">Привет! Я <b>Вольта-сэнсэй</b>. Нажми «Объяснить» — покажу тему шаг за шагом в облачке и на 3D-модели справа.</div>
+  <div class="trow"><button class="go" id="tplay">▶ Объяснить</button><button class="ghost" id="tstop" aria-label="Стоп">■</button><button class="ghost" id="tlang" title="Язык объяснения">RU</button><label class="rate">скорость<input type="range" id="trate" min="0.7" max="1.4" step="0.05"></label></div></div></div>`; }
 function wireTeacher(render){
   TEACH.render = render;
-  const fill = () => { const vs = voicesFor(TEACH.lang); if (!$('tvoice')) return;
-    $('tvoice').innerHTML = vs.length ? vs.map(v => `<option ${v.name === TEACH.voice ? 'selected' : ''}>${esc(v.name)}</option>`).join('') : '<option>голоса нет — только текст</option>'; };
-  fill(); if (synth) synth.onvoiceschanged = fill;
+
   $('tlang').textContent = TEACH.lang.toUpperCase(); $('trate').value = TEACH.rate;
-  $('tlang').onclick = () => { const was = TEACH.on; stopT(true); TEACH.lang = TEACH.lang === 'ru' ? 'en' : 'ru'; TEACH.voice = ''; $('tlang').textContent = TEACH.lang.toUpperCase(); fill(); saveTeach(); if (was) $('tplay').click(); };
-  $('tvoice').onchange = e => { TEACH.voice = e.target.value; saveTeach(); };
+  $('tlang').onclick = () => { const was = TEACH.on; stopT(true); TEACH.lang = TEACH.lang === 'ru' ? 'en' : 'ru'; $('tlang').textContent = TEACH.lang.toUpperCase(); saveTeach(); if (was) $('tplay').click(); };
   $('trate').oninput = e => { TEACH.rate = +e.target.value; saveTeach(); };
   $('tplay').onclick = () => { if (TEACH.on){ stopT(true); return; } TEACH.on = true; $('tplay').textContent = '⏸ Пауза'; sayStep(TEACH.idx >= cur.story.length ? 0 : TEACH.idx); };
   $('tstop').onclick = () => { stopT(); TEACH.idx = 0; };
 }
-function stopT(keep){ TEACH.on = false; try { synth?.cancel(); } catch(e) {} if (!keep) TEACH.idx = 0;
+function stopT(keep){ TEACH.on = false; clearTimeout(TEACH.tm); clearInterval(TEACH.ty); if (!keep) TEACH.idx = 0;
   $('sensei')?.classList.remove('talk'); if ($('tplay')) $('tplay').textContent = keep && TEACH.idx ? '▶ Продолжить' : '▶ Объяснить'; document.querySelectorAll('.step.speaking').forEach(x => x.classList.remove('speaking')); }
 function sayStep(i){
   if (!TEACH.on || view !== 'level' || tab !== 'lesson' || !$('bubble')) return;
@@ -353,17 +337,11 @@ function sayStep(i){
   const el = $('steps').children[i]; document.querySelectorAll('.step.speaking').forEach(x => x.classList.remove('speaking'));
   if (el){ el.classList.add('speaking'); el.scrollIntoView({ behavior:'smooth', block:'center' }); }
   const shown = textOf(ru ? cur.story[i] : (cur.en_steps[i] || cur.story[i]));
-  $('bubble').textContent = shown;
   const sen = $('sensei'); sen.classList.add('talk');
-  let done = false; const next = () => { if (done) return; done = true; sen.classList.remove('talk'); if (TEACH.on) setTimeout(() => sayStep(i + 1), 800); };
-  const vs = voicesFor(TEACH.lang);
-  if (synth && vs.length){
-    synth.cancel(); const voice = vs.find(v => v.name === TEACH.voice) || vs.find(v => /Milena|Yuri|Google русский|Samantha|Google US/i.test(v.name)) || vs[0];
-    const chunks = speakable(shown, TEACH.lang).split(/(?<=[.!?:;])\s+/).filter(x => x.trim());
-    chunks.forEach((c, j) => { const u = new SpeechSynthesisUtterance(c); u.voice = voice; u.lang = voice.lang; u.rate = TEACH.rate; u.pitch = 1.25;
-      u.onboundary = () => { sen.classList.add('pop'); setTimeout(() => sen.classList.remove('pop'), 120); };
-      if (j === chunks.length - 1){ u.onend = next; u.onerror = next; } synth.speak(u); });
-  } else setTimeout(next, Math.max(3000, shown.length * 60 / TEACH.rate));
+  let done = false; const next = () => { if (done) return; done = true; sen.classList.remove('talk'); if (TEACH.on) TEACH.tm = setTimeout(() => sayStep(i + 1), 400); };
+  // без голоса: текст печатается в облачке, потом пауза на чтение
+  const bub = $('bubble'); let n = 0; bub.textContent = ''; clearInterval(TEACH.ty);
+  TEACH.ty = setInterval(() => { n += 2; bub.textContent = shown.slice(0, n); if (n >= shown.length){ clearInterval(TEACH.ty); sen.classList.remove('talk'); TEACH.tm = setTimeout(next, Math.max(1800, shown.length * 45 / TEACH.rate)); } }, 28 / TEACH.rate);
 }
 // во время объяснения 3D-модель «играет сама»: плавно двигает ползунки
 function teachAnimate(){
