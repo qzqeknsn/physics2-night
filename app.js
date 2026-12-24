@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SCENES, makeMap, fmt } from './scenes.js?v=1798145152';
+import { SCENES, makeMap, fmt } from './scenes.js?v=1798150000';
 {
 const L = window.LEVELS, MCQ = window.MCQ, TH = window.THEORY;
 const $ = id => document.getElementById(id);
@@ -172,7 +172,7 @@ const FIGS = {
 function taskHTML(t, key, opts={}){
   return `<div class="task" id="${key}"><div class="src">${esc(t.src)} ${t.exam ? '<em>· экзамен</em>' : ''}</div><p class="t">${t.t}</p>${t.fig ? `<div class="fig">${FIGS[t.fig]}</div>` : ''}
    ${t.parts.map((p,j) => `<div class="part"><span class="q">${esc(p.q)}</span><input id="${key}-in${j}" inputmode="decimal" autocomplete="off" placeholder="ответ${p.u ? ', '+esc(p.u) : ''}"><button data-k="${key}" data-j="${j}" class="chk">Проверить</button></div>`).join('')}
-   <div class="msg" id="${key}-msg"></div><div class="row" style="justify-content:flex-start"><button class="ghost hintb" data-k="${key}">${opts.exam ? 'Подсказка (−1 балл)' : 'Подсказка'} <span id="${key}-hn">0/${t.hints.length}</span></button><button class="ghost nb" data-k="${key}">✎ Решил в тетради — сверить</button><button class="ghost solb" data-k="${key}">Показать решение</button></div><div id="${key}-nb"></div>
+   <div class="msg" id="${key}-msg"></div><div class="row" style="justify-content:flex-start"><button class="ghost hintb" data-k="${key}">${opts.exam ? 'Подсказка (−1 балл)' : 'Подсказка'} <span id="${key}-hn">0/${t.hints.length}</span></button><button class="ghost nb" data-k="${key}">✎ Решил в тетради — сверить</button><button class="ghost solb" data-k="${key}">Показать решение</button>${opts.exam ? '' : `<button class="ghost aib" data-k="${key}">💬 Спросить ИИ</button>`}</div><div id="${key}-nb"></div><div id="${key}-ai"></div>
    <div class="hints" id="${key}-h"></div><div id="${key}-sol"></div></div>`;
 }
 function wireTasks(root, list, onSolve, opts={}){
@@ -186,10 +186,64 @@ function wireTasks(root, list, onSolve, opts={}){
     if (b.classList.contains('nb')){ $(`${key}-nb`).innerHTML = `<div class="hint"><b>Ответы для сверки:</b> ${s.t.parts.map(p => `${esc(p.q)} = <b>$${texNum(p.a)}${texU(p.u)}$</b>`).join(' · ')}<div class="row" style="justify-content:flex-start;margin-top:8px"><button class="go nbok" data-k="${key}">Совпало ✓</button><button class="ghost nbno" data-k="${key}">Не совпало — покажи решение</button></div></div>`; tex($(`${key}-nb`)); }
     if (b.classList.contains('nbok')){ if (!s.ok.every(Boolean)){ s.ok = s.ok.map(() => true); s.t.parts.forEach((p,j) => $(`${key}-in${j}`).classList.add('ok')); onSolve(key, s, e); } $(`${key}-nb`).innerHTML = '<div class="msg">Отлично, решено в тетради ⚡</div>'; $(`${key}-msg`).textContent = 'Верно! ⚡'; }
     if (b.classList.contains('nbno')){ s.sol = !!opts.exam; $(`${key}-sol`).innerHTML = solHTML(s.t); tex($(`${key}-sol`)); $(`${key}-nb`).innerHTML = '<div class="msg">Разберись в решении и попробуй ещё раз в тетради.</div>'; }
+    if (b.classList.contains('aib')){ aiOpen(s, key); }
+    if (b.classList.contains('ais')){ aiSend(s, key); }
     if (b.classList.contains('solb')){ if (opts.exam && !s.sol && !confirm2(b)) return; s.sol = true; $(`${key}-sol`).innerHTML = solHTML(s.t); tex($(`${key}-sol`)); }
   };
-  root.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT'){ e.target.nextElementSibling?.click(); } };
+  root.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && (e.target.tagName === 'INPUT' || e.target.classList.contains('aiq'))){ e.preventDefault(); e.target.nextElementSibling?.click(); } };
   return st;
+}
+
+/* ---------- AI chat per task ---------- */
+const ART = 'https://claude.ai/artifact/9aRWM4uNbtZcPMsGDUfNUb';
+let SAMPLE = null, SAMPLE_P = null;
+function getSample(){
+  if (!window.claude || !window.claude.use) return Promise.resolve(null);
+  if (!SAMPLE_P) SAMPLE_P = Promise.race([window.claude.use('sample'), new Promise(r => setTimeout(() => r(null), 60000))]).then(x => (SAMPLE = x));
+  return SAMPLE_P;
+}
+const plain = h => new DOMParser().parseFromString(String(h), 'text/html').body.textContent;
+function aiContext(t){
+  const r = (window.SOLS || {})[t.id];
+  return `ЗАДАЧА (${plain(t.src)}):\n${plain(t.t)}\nЧто найти: ${t.parts.map(p => `${plain(p.q)} = ${p.a} ${p.u || ''}`).join('; ')}\nПодсказки: ${t.hints.map(plain).join(' | ')}\nКраткое решение: ${plain(t.sol)}` +
+    (r ? `\nПодробно: Дано ${r.given}; Найти ${r.find}; Шаги: ${r.steps.map(([a,f]) => plain(a) + (f ? ' ' + f : '')).join(' → ')}; Ответ ${r.ans}` : '');
+}
+const AI_SYS = `Ты — добрый репетитор по Физике 2 (электричество и магнетизм, SDU CSS 251) для студента, который начинает с нуля; экзамен сегодня, на английском.
+Отвечай по-русски, ОЧЕНЬ просто, коротко (до ~120 слов), с бытовой аналогией, если она помогает. Ключевые термины дублируй по-английски в скобках.
+Формулы пиши в LaTeX между $...$ (или $$...$$ для отдельной строки). Без markdown-заголовков и таблиц.
+Если студент просит только подсказку или спрашивает «с чего начать», не выдавай сразу окончательный ответ — дай следующий шаг. Если просит полное решение — дай по шагам.
+Если студент присылает свой ответ или ход решения — проверь и укажи, где ошибка. Ниже — условие и правильное решение (студент их не видит целиком, это для тебя).`;
+function aiOpen(s, key){
+  const box = $(`${key}-ai`);
+  if (box.innerHTML){ box.innerHTML = ''; return; }
+  s.chat = s.chat || [];
+  box.innerHTML = `<div class="aichat"><div class="aih">💬 ИИ‑репетитор по этой задаче <span class="muted">— спроси что угодно: «с чего начать?», «что такое ε₀?», «проверь: у меня вышло 3.2»</span></div><div class="aimsgs" id="${key}-am"></div>
+   <div class="aichips">${['С чего начать?','Объясни идею простыми словами','Какую формулу взять и почему?','Объясни ответ по шагам'].map(q => `<button class="chip aic" data-k="${key}">${q}</button>`).join('')}</div>
+   <div class="airow"><textarea class="aiq" id="${key}-aq" rows="2" placeholder="Твой вопрос по задаче… (Enter — отправить)"></textarea><button class="go ais" data-k="${key}">➤</button></div><div class="muted aist" id="${key}-as"></div></div>`;
+  s.chat.forEach(m => aiBubble(key, m.role, m.content));
+  box.querySelectorAll('.aic').forEach(c => c.onclick = () => { $(`${key}-aq`).value = c.textContent; aiSend(s, key); });
+  getSample().then(x => { if (!x) $(`${key}-as`).innerHTML = `Чат с ИИ работает в версии сайта на Claude: <a href="${ART}" target="_blank" rel="noopener">открыть там</a> (нужен вход в claude.ai).`; });
+  $(`${key}-aq`).focus();
+}
+function aiBubble(key, role, text){
+  const d = document.createElement('div'); d.className = 'aimsg ' + (role === 'user' ? 'me' : 'bot'); d.textContent = text;
+  const m = $(`${key}-am`); m.appendChild(d); m.scrollTop = m.scrollHeight; if (role !== 'user') tex(d); return d;
+}
+async function aiSend(s, key){
+  const q = $(`${key}-aq`), text = q.value.trim(); if (!text || s.busy) return;
+  const st = $(`${key}-as`), sample = await getSample();
+  if (!sample){ st.innerHTML = `Здесь ИИ недоступен. <a href="${ART}" target="_blank" rel="noopener">Открой сайт на Claude</a> — там чат работает.`; return; }
+  q.value = ''; s.busy = true; s.chat.push({ role:'user', content:text }); aiBubble(key, 'user', text);
+  const bot = aiBubble(key, 'assistant', 'Думаю…'); st.textContent = '';
+  const msgs = s.chat.map((m, i) => ({ role:m.role, content: i === 0 ? `${AI_SYS}\n\n${aiContext(s.t)}\n\nВОПРОС СТУДЕНТА: ${m.content}` : m.content }));
+  try {
+    const r = await sample(msgs, { cache:false, onText: ({ text }) => { bot.textContent = text; $(`${key}-am`).scrollTop = 1e9; } });
+    bot.textContent = r.text; tex(bot); s.chat.push({ role:'assistant', content:r.text });
+  } catch (err){
+    s.chat.pop(); bot.textContent = err && err.code === 'rate_limited' ? 'Слишком много вопросов подряд — подожди минутку.' : err && err.code === 'not_granted' ? 'Нужно разрешить странице спрашивать Claude.' : 'Не получилось ответить: ' + (err && err.message || 'ошибка');
+    if (err && err.text) bot.textContent = err.text;
+  }
+  s.busy = false; $(`${key}-am`).scrollTop = 1e9;
 }
 function confirm2(b){ if (b.dataset.sure) return true; b.dataset.sure = 1; b.textContent = 'Точно? (задача = 0 баллов)'; return false; }
 
