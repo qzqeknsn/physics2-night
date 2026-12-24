@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SCENES, makeMap, fmt } from './scenes.js';
+import { SCENES, makeMap, fmt } from './scenes.js?v=1798145152';
 {
 const L = window.LEVELS, MCQ = window.MCQ, TH = window.THEORY;
 const $ = id => document.getElementById(id);
