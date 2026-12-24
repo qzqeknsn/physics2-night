@@ -123,7 +123,7 @@ function setTab(t){ if (TEACH.on) stopT(true); tab = t; document.querySelectorAl
 
 function drawLesson(){
   const s = lv(cur.id), n = Math.max(1, s.steps);
-  $('lbody').innerHTML = `<div class="lesson"><div>${teacherHTML()}<div class="steps" id="steps"></div><div class="row" style="justify-content:flex-start;margin-top:12px"><button class="go" id="nextStep"></button></div><div id="fwrap"></div></div><div class="stage" id="stage"></div></div>`;
+  $('lbody').innerHTML = `<div class="lesson"><div><div class="steps" id="steps"></div><div class="row" style="justify-content:flex-start;margin-top:12px"><button class="go" id="nextStep"></button></div><div id="fwrap"></div></div><div class="stage" id="stage"></div></div>`;
   mountStage($('stage'), cur.scene);
   const render = k => {
     $('steps').innerHTML = cur.story.slice(0,k).map((h,i) => `<div class="step"><div class="k">Шаг ${i+1} из ${cur.story.length}</div>${h}${cur.en_steps[i] ? `<div class="en"><span>On the exam (EN):</span> ${cur.en_steps[i]}</div>` : ''}</div>`).join('');
@@ -131,7 +131,6 @@ function drawLesson(){
     $('fwrap').innerHTML = done ? `<h3 style="margin-top:18px">Формулы уровня</h3>${fcards(cur.id)}` : ''; if (done) tex($('fwrap'));
   };
   render(n); if (!s.steps){ s.steps = 1; save(); }
-  TEACH.idx = 0; wireTeacher(render);
   $('nextStep').onclick = e => { if (s.steps >= cur.story.length) return setTab('cards'); s.steps++; addXP(10, e); render(s.steps); $('steps').lastElementChild.scrollIntoView({ behavior:'smooth', block:'nearest' }); };
 }
 
