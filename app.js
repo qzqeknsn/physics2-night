@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SCENES, makeMap, fmt } from './scenes.js?v=1798151000';
+import { SCENES, makeMap, fmt } from './scenes.js?v=1798152000';
 {
 const L = window.LEVELS, MCQ = window.MCQ, TH = window.THEORY;
 const $ = id => document.getElementById(id);
@@ -80,23 +80,27 @@ function drawTags(){
 
 /* ---------- 3D: lesson stage ---------- */
 let stage = null; // {r, obj, p, canvas}
-function mountStage(host, name){
+function mountStage(host, name, keep){
   host.innerHTML = `<canvas></canvas><div class="ctrls"></div><div class="readout"></div>`;
   const canvas = host.querySelector('canvas');
-  let r; try { r = new THREE.WebGLRenderer({ canvas, antialias: true }); } catch(e) { host.innerHTML = '<div class="readout">3D недоступно в этом браузере.</div>'; stage = null; return; }
+  let r; try { r = new THREE.WebGLRenderer({ canvas, antialias: true }); } catch(e) { host.innerHTML = '<div class="readout">3D недоступно в этом браузере.</div>'; if (!keep) stage = null; return null; }
   r.setPixelRatio(Math.min(2, devicePixelRatio)); r.setClearColor(0x081015);
   const obj = SCENES[name](); const p = {};
   obj.controls.forEach(c => p[c.id] = c.v);
-  host.querySelector('.ctrls').innerHTML = obj.controls.map(c => `<label>${esc(c.label)} <b id="o-${c.id}">${c.v}</b><input type="range" id="s-${c.id}" min="${c.min}" max="${c.max}" step="${c.step}" value="${c.v}"></label>`).join('');
-  obj.controls.forEach(c => $('s-'+c.id).oninput = e => { p[c.id] = +e.target.value; $('o-'+c.id).textContent = e.target.value; });
+  host.querySelector('.ctrls').innerHTML = obj.controls.map(c => `<label>${esc(c.label)} <b data-o="${c.id}">${c.v}</b><input type="range" data-s="${c.id}" ${keep ? '' : `id="s-${c.id}"`} min="${c.min}" max="${c.max}" step="${c.step}" value="${c.v}"></label>`).join('');
+  if (!keep) obj.controls.forEach(c => host.querySelector(`[data-o="${c.id}"]`).id = 'o-' + c.id);
+  obj.controls.forEach(c => host.querySelector(`[data-s="${c.id}"]`).oninput = e => { p[c.id] = +e.target.value; host.querySelector(`[data-o="${c.id}"]`).textContent = e.target.value; if (keep && miniSweep && miniSweep.id === c.id) miniSweep = null; });
   // drag to orbit
   const cam = obj.camera, tgt = new THREE.Vector3(); let sph = new THREE.Spherical().setFromVector3(cam.position.clone()), drag = null;
   canvas.onpointerdown = e => { drag = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); };
   canvas.onpointermove = e => { if (!drag) return; sph.theta -= (e.clientX-drag[0])*.008; sph.phi = Math.max(.2, Math.min(1.5, sph.phi - (e.clientY-drag[1])*.008)); drag = [e.clientX, e.clientY]; cam.position.setFromSpherical(sph); cam.lookAt(tgt); };
   canvas.onpointerup = () => drag = null;
   canvas.style.touchAction = 'pan-y';
-  stage = { r, obj, p, canvas, host };
+  const st = { r, obj, p, canvas, host };
+  if (!keep) stage = st;
+  return st;
 }
+function setCtl(st, id, v){ st.p[id] = v; const sl = st.host.querySelector(`[data-s="${id}"]`); if (sl){ sl.value = v; st.host.querySelector(`[data-o="${id}"]`).textContent = +(+v).toFixed(2); } }
 function dropStage(){ if (stage){ stage.r.dispose(); stage = null; } }
 
 /* ---------- render loop ---------- */
@@ -108,6 +112,10 @@ function loop(){
     if (c.width !== Math.round(w*stage.r.getPixelRatio())) { stage.r.setSize(w, h, false); stage.obj.camera.aspect = w/h; stage.obj.camera.updateProjectionMatrix(); }
     teachAnimate(); stage.obj.update(T, dt, stage.p); stage.r.render(stage.obj.scene, stage.obj.camera);
     const ro = stage.host.querySelector('.readout'); const html = stage.obj.info(stage.p); if (ro.dataset.h !== html){ ro.innerHTML = html; ro.dataset.h = html; } }
+  if (mini){ if (!mini.canvas.isConnected){ mini.r.dispose(); mini = null; } else { const c = mini.canvas, w = c.clientWidth, h = c.clientHeight;
+    if (w && c.width !== Math.round(w*mini.r.getPixelRatio())) { mini.r.setSize(w, h, false); mini.obj.camera.aspect = w/h; mini.obj.camera.updateProjectionMatrix(); }
+    miniAnimate(dt); mini.obj.update(T, dt, mini.p); mini.r.render(mini.obj.scene, mini.obj.camera);
+    const ro = mini.host.querySelector('.readout'); const html = mini.obj.info(mini.p); if (ro.dataset.h !== html){ ro.innerHTML = html; ro.dataset.h = html; } } }
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
@@ -172,7 +180,7 @@ const FIGS = {
 function taskHTML(t, key, opts={}){
   return `<div class="task" id="${key}"><div class="src">${esc(t.src)} ${t.exam ? '<em>· экзамен</em>' : ''}</div><p class="t">${t.t}</p>${t.fig ? `<div class="fig">${FIGS[t.fig]}</div>` : ''}
    ${t.parts.map((p,j) => `<div class="part"><span class="q">${esc(p.q)}</span><input id="${key}-in${j}" inputmode="decimal" autocomplete="off" placeholder="ответ${p.u ? ', '+esc(p.u) : ''}"><button data-k="${key}" data-j="${j}" class="chk">Проверить</button></div>`).join('')}
-   <div class="msg" id="${key}-msg"></div><div class="row" style="justify-content:flex-start"><button class="ghost hintb" data-k="${key}">${opts.exam ? 'Подсказка (−1 балл)' : 'Подсказка'} <span id="${key}-hn">0/${t.hints.length}</span></button><button class="ghost nb" data-k="${key}">✎ Решил в тетради — сверить</button><button class="ghost solb" data-k="${key}">Показать решение</button>${opts.exam ? '' : `<button class="ghost aib" data-k="${key}">💬 Спросить ИИ</button>`}</div><div id="${key}-nb"></div><div id="${key}-ai"></div>
+   <div class="msg" id="${key}-msg"></div><div class="row" style="justify-content:flex-start"><button class="ghost hintb" data-k="${key}">${opts.exam ? 'Подсказка (−1 балл)' : 'Подсказка'} <span id="${key}-hn">0/${t.hints.length}</span></button><button class="ghost nb" data-k="${key}">✎ Решил в тетради — сверить</button><button class="ghost solb" data-k="${key}">Показать решение</button><button class="ghost v3b" data-k="${key}">🧊 3D-разбор</button>${opts.exam ? '' : `<button class="ghost aib" data-k="${key}">💬 Спросить ИИ</button>`}</div><div id="${key}-nb"></div><div id="${key}-v3"></div><div id="${key}-ai"></div>
    <div class="hints" id="${key}-h"></div><div id="${key}-sol"></div></div>`;
 }
 function wireTasks(root, list, onSolve, opts={}){
@@ -187,11 +195,79 @@ function wireTasks(root, list, onSolve, opts={}){
     if (b.classList.contains('nbok')){ if (!s.ok.every(Boolean)){ s.ok = s.ok.map(() => true); s.t.parts.forEach((p,j) => $(`${key}-in${j}`).classList.add('ok')); onSolve(key, s, e); } $(`${key}-nb`).innerHTML = '<div class="msg">Отлично, решено в тетради ⚡</div>'; $(`${key}-msg`).textContent = 'Верно! ⚡'; }
     if (b.classList.contains('nbno')){ s.sol = !!opts.exam; $(`${key}-sol`).innerHTML = solHTML(s.t); tex($(`${key}-sol`)); $(`${key}-nb`).innerHTML = '<div class="msg">Разберись в решении и попробуй ещё раз в тетради.</div>'; }
     if (b.classList.contains('aib')){ aiOpen(s, key); }
+    if (b.classList.contains('v3b')){ v3Open(s, key); }
+    if (b.classList.contains('v3n')){ v3Step(s, key, +b.dataset.d); }
     if (b.classList.contains('ais')){ aiSend(s, key); }
     if (b.classList.contains('solb')){ if (opts.exam && !s.sol && !confirm2(b)) return; s.sol = true; $(`${key}-sol`).innerHTML = solHTML(s.t); tex($(`${key}-sol`)); }
   };
   root.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && (e.target.tagName === 'INPUT' || e.target.classList.contains('aiq'))){ e.preventDefault(); e.target.nextElementSibling?.click(); } };
   return st;
+}
+
+/* ---------- 3D walkthrough per task ---------- */
+let mini = null, miniSweep = null;
+const V3_TIP = {
+  coulomb: ['Два заряда толкают/тянут друг друга. Стрелки = сила. Двигай расстояние: в 2 раза дальше → сила в 4 раза меньше (1/r²).', 'Like charges repel, opposite attract; F = k|q₁q₂|/r².'],
+  gauss: ['Прозрачный «пузырь» вокруг заряда. Поток через него зависит ТОЛЬКО от заряда внутри — меняй R и смотри: Φ не меняется.', 'Flux through a closed surface = q_enc/ε₀, independent of its size.'],
+  potential: ['Цветной «рельеф» — это потенциал V. Работа = q·ΔV: заряд скатывается с «горки» как шарик.', 'Potential is energy per charge: W = qΔV, V = kq/r.'],
+  capacitor: ['Две пластины и заряды на них. Уменьши зазор d или вставь диэлектрик κ — ёмкость C = κε₀A/d растёт.', 'C = κε₀A/d, Q = CV, U = ½CV².'],
+  current: ['Бегущие точки — электроны. Больше V → быстрее поток (I = V/R). Нагрев увеличивает R.', 'Ohm’s law I = V/R; P = IV = I²R.'],
+  circuit: ['Батарея с внутренним сопротивлением r и нагрузка R. Ток I = ε/(R + r), на клеммах V = ε − Ir.', 'I = ε/(R+r), terminal voltage V = ε − Ir.'],
+  lorentz: ['Заряд в магнитном поле ходит по кругу: сила F = qvB всегда ⊥ скорости. Радиус r = mv/(qB).', 'F = qv×B, circular motion r = mv/(|q|B).'],
+  loop: ['Рамка с током в поле B — на неё действует вращающий момент τ = NIAB·sinθ, как в моторе.', 'Torque on a loop τ = μB sinθ, μ = NIA.'],
+  wire: ['Вокруг провода с током — кольца поля B = μ₀I/(2πr). Токи в одну сторону притягиваются, в разные — отталкиваются.', 'B = μ₀I/(2πr); parallel currents attract.'],
+  faraday: ['Магнит двигается — поток через катушку меняется — появляется ЭДС ε = −N·ΔΦ/Δt. Быстрее → больше.', 'Faraday: ε = −N dΦ/dt; Lenz: opposes the change.'],
+  inductor: ['Катушка «сопротивляется» изменению тока: ток растёт плавно, за τ = L/R до 63%.', 'RL: I = (ε/R)(1 − e^(−t/τ)), τ = L/R.'],
+  ac: ['Вращающийся вектор (фазор) — это переменный ток. В L ток отстаёт, в C опережает на 90°.', 'X_L = ωL, X_C = 1/(ωC), resonance ω₀ = 1/√(LC).'],
+  wave: ['Электрическое E и магнитное B поле колеблются перпендикулярно и бегут со скоростью света.', 'E ⊥ B ⊥ direction, E = cB, c = λf.'],
+};
+const v3Scene = (t, lvl) => lvl.scene;   // the level's own scene always matches the topic
+const clampC = (c, v) => Math.max(c.min, Math.min(c.max, Math.round(v / c.step) * c.step));
+function v3Preset(st, name, t){
+  const txt = plain(t.t), num = re => [...txt.matchAll(re)].map(m => parseFloat(m[1].replace('−','-')));
+  const C = id => st.obj.controls.find(c => c.id === id), set = (id, v) => { const c = C(id); if (c && isFinite(v)) setCtl(st, id, clampC(c, v)); };
+  const uC = num(/([−-]?\d+(?:\.\d+)?)\s*(?:µ|μ|u)C/g), nC = num(/([−-]?\d+(?:\.\d+)?)\s*nC/g), cm = num(/(\d+(?:\.\d+)?)\s*cm\b/g), m = num(/(\d+(?:\.\d+)?)\s*m\b/g);
+  const V = num(/(\d+(?:\.\d+)?)\s*V\b/g), Om = num(/(\d+(?:\.\d+)?)\s*Ω/g), A = num(/([−-]?\d+(?:\.\d+)?)\s*A\b/g);
+  let n = 0; const S = (id, v) => { if (v !== undefined && isFinite(v)){ set(id, v); n++; } };
+  if (name === 'coulomb'){ S('q1', uC[0] ?? nC[0]); S('q2', uC[1] ?? nC[1]); const d = cm.length ? cm[0] / 100 : m[0]; if (d) S('r', d / 2); }
+  if (name === 'gauss'){ S('q', nC[0] ?? uC[0]); }
+  if (name === 'capacitor'){ S('V', V[0]); }
+  if (name === 'current'){ S('V', V[0]); S('R', Om[0]); }
+  if (name === 'circuit'){ S('E', V[0]); if (Om.length > 1){ S('r', Math.min(...Om)); S('R', Math.max(...Om)); } else S('R', Om[0]); }
+  if (name === 'wire'){ S('I1', A[0]); S('I2', A[1] !== undefined ? -Math.abs(A[1]) : undefined); if (cm[0]) S('d', cm[0]); }
+  if (name === 'inductor'){ S('R', Om[0]); }
+  return n;
+}
+function v3Steps(t){ return [...t.hints, t.sol]; }
+function v3Open(s, key){
+  const box = $(`${key}-v3`);
+  if (box.innerHTML){ box.innerHTML = ''; return; }
+  document.querySelectorAll('.v3box').forEach(b => b.parentElement.innerHTML = '');   // one 3D at a time
+  const lvl = L.find(l => s.t.id.startsWith(l.id + ':')) || cur, name = v3Scene(s.t, lvl), tip = V3_TIP[name] || ['', ''];
+  box.innerHTML = `<div class="v3box"><div class="v3stage stage"></div><div class="v3side">
+    <div class="v3tip"><b>🧊 Что видишь:</b> ${esc(tip[0])}<div class="en">${esc(tip[1])}</div><div class="muted v3pre"></div></div>
+    <div class="v3step"><div class="v3h"></div><div class="v3txt"></div></div>
+    <div class="row" style="justify-content:flex-start"><button class="ghost v3n" data-k="${key}" data-d="-1">← Назад</button><button class="go v3n" data-k="${key}" data-d="1">Дальше →</button></div>
+    <div class="muted" style="font-size:12px">Крути сцену мышкой/пальцем, двигай ползунки. На каждом шаге один ползунок двигается сам — смотри, что меняется в числах внизу.</div></div></div>`;
+  mini = mountStage(box.querySelector('.v3stage'), name, true);
+  if (!mini) return;
+  const n = v3Preset(mini, name, s.t);
+  box.querySelector('.v3pre').textContent = n ? `Ползунки выставлены по числам из задачи (${n}), где они влезают в диапазон.` : 'Ползунки — в примерных значениях: картинка показывает идею, числа задачи считай по формуле.';
+  s.v3 = 0; v3Step(s, key, 0);
+}
+function v3Step(s, key, d){
+  const box = $(`${key}-v3`); if (!box || !box.innerHTML) return;
+  const steps = v3Steps(s.t); s.v3 = Math.max(0, Math.min(steps.length - 1, (s.v3 || 0) + d));
+  box.querySelector('.v3h').textContent = s.v3 === steps.length - 1 ? `Шаг ${s.v3 + 1}/${steps.length} · итог` : `Шаг ${s.v3 + 1}/${steps.length}`;
+  const tx = box.querySelector('.v3txt'); tx.innerHTML = steps[s.v3]; tex(tx);
+  if (mini && mini.obj.controls.length){ const c = mini.obj.controls[s.v3 % mini.obj.controls.length]; miniSweep = { id:c.id, c, base:mini.p[c.id], t:0 };
+    mini.host.querySelectorAll('.ctrls label').forEach(l => l.classList.toggle('hot', !!l.querySelector(`[data-s="${c.id}"]`))); }
+}
+function miniAnimate(dt){
+  if (!miniSweep || !mini) return; const w = miniSweep; w.t += dt;
+  if (w.t > 4){ setCtl(mini, w.id, w.base); miniSweep = null; mini.host.querySelectorAll('.ctrls label.hot').forEach(l => l.classList.remove('hot')); return; }
+  const span = (w.c.max - w.c.min) * .35, v = clampC(w.c, w.base + Math.sin(w.t / 4 * Math.PI * 2) * span);
+  if (mini.p[w.id] !== v) setCtl(mini, w.id, v);
 }
 
 /* ---------- AI chat per task ---------- */
