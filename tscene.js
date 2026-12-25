@@ -11,7 +11,8 @@ function txt(s, color='#fff', h=.34, bg){
   const F0 = '700 56px Rubik, sans-serif', F1 = '700 38px Rubik, sans-serif';
   const g0 = document.createElement('canvas').getContext('2d'); let w = 36; parts.forEach(([t, sub]) => { g0.font = sub ? F1 : F0; w += g0.measureText(t).width; }); w = Math.ceil(w);
   const cv = document.createElement('canvas'); cv.width = w; cv.height = 80; const g = cv.getContext('2d');
-  if (bg){ g.fillStyle = bg; g.beginPath(); g.roundRect(2, 6, w-4, 68, 18); g.fill(); }
+  const box = bg || (String(s).length > 2 ? 'rgba(10,16,28,.86)' : null);
+  if (box){ g.fillStyle = box; g.beginPath(); g.roundRect(3, 6, w-6, 68, 6); g.fill(); if (!bg){ g.strokeStyle = color; g.lineWidth = 4; g.stroke(); } }
   g.fillStyle = color; g.textBaseline = 'middle'; let x = 18; parts.forEach(([t, sub]) => { g.font = sub ? F1 : F0; g.fillText(t, x, sub ? 54 : 42); x += g.measureText(t).width; });
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:tex, depthTest:false, transparent:true })); sp.scale.set(h * w / 80, h, 1); sp.renderOrder = 10; return sp;

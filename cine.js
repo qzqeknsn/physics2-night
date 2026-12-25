@@ -8,8 +8,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { SCENES } from './scenes.js?v=1798185000';
-import { buildTaskScene, buildSpec } from './tscene.js?v=1798185000';
+import { SCENES } from './scenes.js?v=1798190000';
+import { buildTaskScene, buildSpec } from './tscene.js?v=1798190000';
 
 const FILMS = () => window.FILMS || [];
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
@@ -109,6 +109,35 @@ function titleScene(world){
   return { scene, camera, update:(t) => { const P = g.attributes.position.array; for (let i = 0; i < N; i++){ const [r, a, y] = base[i], aa = a + t*(.5/(r + .6)); P[i*3] = r*Math.cos(aa); P[i*3+1] = y; P[i*3+2] = r*Math.sin(aa); } g.attributes.position.needsUpdate = true; halo.scale.setScalar(1 + Math.sin(t*3)*.08); } };
 }
 
+/* ======================= ref look: toon workshop ======================= */
+const TOON = (() => { const d = new Uint8Array([60, 140, 210, 255]); const t = new THREE.DataTexture(d, 4, 1, THREE.RedFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
+function cvTex(w, h, draw, rep){ const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; if (rep) t.repeat.set(rep, rep); t.anisotropy = 4; return t; }
+const FLOOR_T = () => cvTex(256, 256, (g, w, h) => { g.fillStyle = '#1d2536'; g.fillRect(0, 0, w, h); g.fillStyle = '#232c40'; g.fillRect(6, 6, w/2 - 12, h/2 - 12); g.fillRect(w/2 + 6, h/2 + 6, w/2 - 12, h/2 - 12); g.fillStyle = '#20293b'; g.fillRect(w/2 + 6, 6, w/2 - 12, h/2 - 12); g.fillRect(6, h/2 + 6, w/2 - 12, h/2 - 12); g.strokeStyle = '#141a27'; g.lineWidth = 6; g.strokeRect(0, 0, w, h); g.beginPath(); g.moveTo(w/2, 0); g.lineTo(w/2, h); g.moveTo(0, h/2); g.lineTo(w, h/2); g.stroke(); }, 14);
+const HAZ_T = () => cvTex(128, 128, (g, w, h) => { g.fillStyle = '#ffc531'; g.fillRect(0, 0, w, h); g.fillStyle = '#16181d'; for (let i = -2; i < 6; i++){ g.beginPath(); g.moveTo(i*32, 0); g.lineTo(i*32 + 16, 0); g.lineTo(i*32 + 16 + h, h); g.lineTo(i*32 + h, h); g.fill(); } });
+function toonify(scene){
+  scene.traverse(o => { if (!o.isMesh || !o.material || o.userData.keep) return; const ms = Array.isArray(o.material) ? o.material : [o.material];
+    const nm = ms.map(m => { if (!m.isMeshStandardMaterial) return m; const t = new THREE.MeshToonMaterial({ color:m.color, gradientMap:TOON, emissive:m.emissive, emissiveIntensity:m.emissiveIntensity, transparent:m.transparent, opacity:m.opacity, side:m.side, map:m.map }); m.dispose(); return t; });
+    o.material = Array.isArray(o.material) ? nm : nm[0]; });
+}
+function workshop(scene, floorY, world){
+  const g = new THREE.Group(); g.userData.env = 1;
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshToonMaterial({ map:FLOOR_T(), gradientMap:TOON })); fl.rotation.x = -Math.PI/2; fl.position.y = floorY - .01; fl.userData.keep = 1; g.add(fl);
+  const haz = HAZ_T(), dark = new THREE.MeshToonMaterial({ color:0x2b3448, gradientMap:TOON }), hm = new THREE.MeshToonMaterial({ map:haz, gradientMap:TOON });
+  const R = (a, b) => a + Math.random() * (b - a);
+  for (let i = 0; i < 9; i++){ const a = i / 9 * Math.PI * 2 + R(-.2, .2), r = R(13, 19), w = R(1, 3), h = R(.5, 2.2);
+    const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, R(.8, 2)), i % 3 ? dark : hm); box.position.set(Math.cos(a) * r, floorY + h/2, Math.sin(a) * r); box.rotation.y = R(0, 3); box.userData.keep = 1; g.add(box);
+    if (i % 3){ const st = new THREE.Mesh(new THREE.BoxGeometry(w * 1.01, .22, .02), hm); st.position.set(0, h/2 - .2, 0); box.add(st); } }
+  // pillar with a cyan glowing ring (ref motor glow) far in the back
+  for (let i = 0; i < 2; i++){ const p = new THREE.Mesh(new THREE.CylinderGeometry(.35, .35, 9, 10), dark); p.position.set(i ? 9 : -10, floorY + 4.5, -11); p.userData.keep = 1; g.add(p);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(.5, .08, 8, 24), new THREE.MeshBasicMaterial({ color:world === 'M' ? 0x4cc3ff : 0xff8a3d })); ring.rotation.x = Math.PI/2; ring.position.y = 1.5; p.add(ring); }
+  // sparks / chips drifting (ref: flying brass + sparks)
+  const N = 160, pg = new THREE.BufferGeometry(), pp = new Float32Array(N*3), vel = []; for (let i = 0; i < N; i++){ pp[i*3] = R(-9, 9); pp[i*3+1] = R(floorY, floorY + 7); pp[i*3+2] = R(-9, 6); vel.push(R(.2, .9)); }
+  pg.setAttribute('position', new THREE.BufferAttribute(pp, 3));
+  const pts = new THREE.Points(pg, new THREE.PointsMaterial({ color:0xffb43c, size:.07, transparent:true, opacity:.85, depthWrite:false, blending:THREE.AdditiveBlending })); g.add(pts);
+  g.tick = dt => { const a = pg.attributes.position.array; for (let i = 0; i < N; i++){ a[i*3+1] -= vel[i] * dt; a[i*3] += Math.sin(i + a[i*3+1]) * .002; if (a[i*3+1] < floorY) a[i*3+1] = floorY + 7; } pg.attributes.position.needsUpdate = true; };
+  scene.add(g); return g;
+}
+
 /* ======================= shots ======================= */
 function buildShot(beat, film){
   const s = beat.shot || ['title'];
@@ -118,26 +147,32 @@ function buildShot(beat, film){
   else if (s[0] === 'spec') o = buildSpec(s[1], s[2]);
   else if (s[0] === 'scene' && SCENES[s[1]]){ const r = SCENES[s[1]](); controls = r.controls; r.controls.forEach(c => p[c.id] = c.v); Object.assign(p, s[2] || {}); o = { scene:r.scene, camera:r.camera, update:(t, dt) => r.update(t, dt, p), info:() => r.info(p) }; }
   if (!o) o = titleScene(film.world);
-  o.scene.add(stars(700, 70, film.world === 'M' ? 0xa9c8ff : 0xffd2b0));
-  o.scene.fog = new THREE.FogExp2(0x04080b, .018);
+  let env = null;
+  if (s[0] === 'title' || s[0] === 'void') o.scene.add(stars(700, 70, film.world === 'M' ? 0xa9c8ff : 0xffd2b0));
+  else { let fy = -2.6; o.scene.traverse(x => { if (x.isGridHelper){ fy = x.position.y; x.visible = false; } }); toonify(o.scene); env = workshop(o.scene, fy, film.world);
+    o.scene.add(new THREE.AmbientLight(0x6f86b0, .35)); }
+  o.scene.background = new THREE.Color(0x151c2b);
+  o.scene.fog = new THREE.Fog(0x151c2b, 9, 30);
   const cam = o.camera, pos = cam.position.clone(), dir = new THREE.Vector3(); cam.getWorldDirection(dir);
   const target = pos.clone().add(dir.multiplyScalar(pos.length()));
-  const off = pos.clone().sub(target), sph = new THREE.Spherical().setFromVector3(off); if (s[0] !== 'title' && s[0] !== 'void') sph.radius *= .8;
-  return { o, controls, p, target, sph, sweep:s[3] || null, key:JSON.stringify(s) };
+  const off = pos.clone().sub(target), sph = new THREE.Spherical().setFromVector3(off); if (s[0] !== 'title' && s[0] !== 'void') sph.radius *= .62;
+  return { o, controls, p, target, sph, env, sweep:s[3] || null, key:JSON.stringify(s) };
 }
 const MOVES = ['push', 'orbitL', 'crane', 'orbitR', 'pull', 'push'];
+const ANGLES = [[0, 0, 1, 0], [.75, -.12, .78, .25], [-.8, .18, .7, -.2], [.35, -.42, .62, 0], [-.4, .3, .9, .3], [1.15, .05, .72, -.25]];  // dθ, dφ, r×, target dx
 function camAt(shot, beat, k, sinceShot, extraShake){
+  const an = ANGLES[(shot.ai || 0) % ANGLES.length];
   // continuous camera: a slow drift that never stops inside a shot + a per-beat accent that decelerates (ease-out) into the drift
   const m = beat.cam || MOVES[beat._i % MOVES.length], e = ease.out(clamp(k));
-  let r = shot.sph.radius, th = shot.sph.theta + .045 * sinceShot, ph = shot.sph.phi;
+  let r = shot.sph.radius * an[2], th = shot.sph.theta + an[0] + .06 * (shot.aiT ?? sinceShot), ph = clamp(shot.sph.phi + an[1], .3, 1.45);
   r *= 1 + .03 * Math.sin(sinceShot * .35);                    // breathing dolly
   if (m === 'push') r *= 1.08 - .2*e; else if (m === 'pull') r *= .9 + .16*e; else if (m === 'orbitL') th += -.3 + .4*e; else if (m === 'orbitR') th += .3 - .4*e; else if (m === 'crane') ph = clamp(ph - .22 + .26*e, .25, 1.5);
   else if (m === 'static') th = shot.sph.theta + .012 * sinceShot;
   const w = 1 - ease.expo(clamp(sinceShot / .7)); r *= 1 + .55*w; th += .5*w; // whip-in on a new shot
-  const v = new THREE.Vector3().setFromSpherical(new THREE.Spherical(r, ph, th)).add(shot.target);
+  const tg = shot.target.clone(); tg.x += an[3]; const v = new THREE.Vector3().setFromSpherical(new THREE.Spherical(r, ph, th)).add(tg);
   v.y += Math.sin(sinceShot * .5) * .06;                       // hand-held float
   if (extraShake){ v.x += (Math.random() - .5)*extraShake; v.y += (Math.random() - .5)*extraShake; }
-  shot.o.camera.position.copy(v); shot.o.camera.lookAt(shot.target);
+  shot.o.camera.position.copy(v); shot.o.camera.lookAt(tg);
   return r;
 }
 
@@ -240,6 +275,21 @@ const CSS = `
 #cine .glyph{position:absolute;z-index:5;pointer-events:none;font:800 clamp(40px,6vw,92px)/1 'Times New Roman',serif;font-style:italic;color:#fff;text-shadow:0 0 24px #4cc3ff,0 0 60px rgba(76,195,255,.7);animation:gl 1.5s cubic-bezier(.2,1.3,.3,1) forwards}
 @keyframes gl{0%{opacity:0;transform:scale(2.2) rotate(-8deg);filter:blur(8px)}15%{opacity:1;transform:scale(1);filter:none}70%{opacity:1}100%{opacity:0;transform:translateY(-40px) scale(.85)}}
 #cine .hookbig span{margin:0 .12em}
+#cine{--px:'Press Start 2P',Rubik,monospace}
+#cine .mode{position:absolute;left:3vw;top:8vh;z-index:6;pointer-events:none;font:400 clamp(9px,.85vw,13px)/1 var(--px);color:#4cc3ff;background:rgba(10,16,28,.85);border:2px solid #4cc3ff;padding:6px 9px;letter-spacing:.04em}
+#cine .mode i{font-style:normal;color:#ff3d7f}
+#cine .cap{left:50%!important;top:8vh!important;transform:translateX(-50%);text-align:center;max-width:min(760px,80vw)!important;background:rgba(10,16,28,.9);border:3px solid #eef3f6;box-shadow:0 0 0 3px #10161f,0 6px 0 rgba(0,0,0,.4);padding:10px 16px 12px}
+#cine .cap:empty{display:none}#cine .cap .k{font:400 9px/1 var(--px);color:#ffc94a;letter-spacing:.06em}#cine .cap .bar{display:none}
+#cine .cap .w{font:400 clamp(13px,1.6vw,24px)/1.35 var(--px)!important;text-transform:none;margin-top:8px;text-shadow:none!important;color:#fff}
+#cine.hascard .cap{left:4vw!important;transform:none;max-width:42vw!important}
+#cine .step{position:absolute;left:3vw;bottom:16vh;z-index:6;display:flex;align-items:center;gap:8px;pointer-events:none;opacity:0;transform:translateX(-20px)}
+#cine .step.on{animation:fin .35s forwards}#cine .step b{font:400 clamp(16px,1.8vw,26px)/1 var(--px);color:#111;background:#ffc94a;padding:7px 8px;border:2px solid #111}
+#cine .step span{font:400 clamp(9px,.9vw,13px)/1.3 var(--px);color:#fff;background:rgba(10,16,28,.88);border:2px solid #ffc94a;padding:8px 10px;max-width:30vw}
+#cine .gauge{position:absolute;right:3vw;bottom:15vh;z-index:6;width:clamp(64px,6vw,96px);aspect-ratio:1;pointer-events:none;background:rgba(10,16,28,.85);border-radius:50%;border:2px solid #2c3a52}
+#cine .gauge svg{position:absolute;inset:6%;width:88%;height:88%}#cine .gauge b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:400 clamp(9px,.9vw,13px)/1 var(--px);color:#fff}
+#cine .gauge small{position:absolute;left:0;right:0;bottom:-16px;text-align:center;font:400 7px/1 var(--px);color:#9fb3c2}
+#cine.hascard .gauge,#cine.hascard .step{display:none}
+#cine .sub{font-family:Rubik,system-ui,sans-serif;background:rgba(10,16,28,.72);border-radius:10px;padding:6px 12px;width:auto!important;max-width:min(1000px,88vw)}#cine .sub:empty{display:none}
 #cine .vomsg{position:absolute;top:6vh;left:50%;transform:translateX(-50%);z-index:9;background:rgba(6,14,19,.92);border:1px solid #25404d;border-radius:12px;padding:10px 14px;font-size:13px;display:none}
 #cine .menu{position:absolute;right:2vw;bottom:56px;z-index:9;background:rgba(6,14,19,.96);border:1px solid #25404d;border-radius:14px;padding:12px;width:min(380px,90vw);display:none;font-size:13px;line-height:1.45}
 #cine .menu.on{display:block}#cine .menu button{display:block;width:100%;margin:6px 0;text-align:left;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#fff;border-radius:10px;padding:9px 11px;cursor:pointer;font:500 13px Rubik}
@@ -251,7 +301,7 @@ function hostEl(){
   let st = document.getElementById('cine-css'); if (!st){ st = document.createElement('style'); st.id = 'cine-css'; st.textContent = CSS; document.head.appendChild(st); }
   const d = document.createElement('div'); d.id = 'cine';
   d.innerHTML = `<canvas class="cv"></canvas><div class="vig"></div><div class="grain"></div><div class="lb t"></div><div class="lb b"></div><div class="dip"></div><div class="flash"></div>
-  <div class="ttl"></div><div class="cap"></div><div class="fm"></div><div class="recap"></div><div class="cardh"></div><div class="sub"></div><div class="stamp"></div><div class="hookbig"></div>
+  <div class="ttl"></div><div class="cap"></div><div class="fm"></div><div class="recap"></div><div class="cardh"></div><div class="sub"></div><div class="stamp"></div><div class="hookbig"></div><div class="mode"></div><div class="step"></div><div class="gauge"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="#2c3a52" stroke-width="5"/><circle class="ga" cx="32" cy="32" r="26" fill="none" stroke="#ffc94a" stroke-width="5" stroke-dasharray="163.4" stroke-dashoffset="163.4" transform="rotate(-90 32 32)"/></svg><b>0%</b><small>ГЛАВА</small></div>
   <div class="top"><span class="tl"></span><span><button class="fs" title="Во весь экран">⛶</button> <button class="x" title="Закрыть (Esc)">✕</button></span></div>
   <div class="big"></div><div class="vomsg"></div>
   <div class="menu"></div>
@@ -266,7 +316,7 @@ export async function openFilm(id){
   const d = hostEl(), q = s => d.querySelector(s);
   const canvas = q('canvas.cv');
   let r; try { r = new THREE.WebGLRenderer({ canvas, antialias:true, powerPreference:'high-performance' }); } catch(e) { d.innerHTML = '<div style="padding:40px">3D недоступно в этом браузере.</div>'; return; }
-  r.setPixelRatio(Math.min(1.75, devicePixelRatio)); r.setClearColor(0x04080b); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
+  r.setPixelRatio(Math.min(1.75, devicePixelRatio)); r.setClearColor(0x151c2b); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
   const composer = new EffectComposer(r), rp = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera());
   const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .7, .45, .78);
   const bokeh = new BokehPass(new THREE.Scene(), new THREE.PerspectiveCamera(), { focus:9, aperture:.0009, maxblur:.006 });
@@ -394,7 +444,11 @@ function enterBeat(i){
   // title
   const ttl = q('.ttl');
   { const core = film.beats.filter(x => !x.t && !x.card && !x.recap && !(x.ask && x._i > film.beats.findIndex(y => y.ch === 'НА ЭКЗАМЕНЕ'))), ci = core.indexOf(b);
-    q('.tl').textContent = `${film.world === 'E' ? 'ЭЛЕКТРИЧЕСТВО' : 'МАГНЕТИЗМ'} · ГЛАВА ${film.n}` + (ci >= 0 ? ` · ИДЕЯ ${ci + 1}/${core.length}` : b.card || b.ch ? ' · НА ЭКЗАМЕНЕ' : ''); }
+    q('.tl').textContent = `${film.world === 'E' ? 'ЭЛЕКТРИЧЕСТВО' : 'МАГНЕТИЗМ'} · ГЛАВА ${film.n}` + (ci >= 0 ? ` · ИДЕЯ ${ci + 1}/${core.length}` : b.card || b.ch ? ' · НА ЭКЗАМЕНЕ' : '');
+    const trapM = Array.isArray(b.cap) && b.cap[0] === 'EXAM TRAP';
+    q('.mode').innerHTML = b.t === 'title' ? '▶ ГЛАВА ' + film.n : trapM ? '<i class="r">⚠ ЛОВУШКА</i>' : b.ask ? '? ПРОВЕРКА' : b.play ? '◆ ТВОЙ ХОД' : b.card ? '★ БИЛЕТ' : b.recap ? '✓ ИТОГ' : '◉ РАЗБОР';
+    const stepTxt = ci >= 0 ? (Array.isArray(b.cap) ? b.cap[1] : b.cap) || (b.play ? 'ПОКРУТИ' : b.ask ? 'ВОПРОС' : '') : '';
+    const st = q('.step'); if (stepTxt){ st.innerHTML = `<b>${ci + 1}</b><span>${esc(stepTxt)}</span>`; st.className = 'step'; void st.offsetWidth; st.className = 'step on'; } else st.className = 'step'; }
   const trap = Array.isArray(b.cap) && b.cap[0] === 'EXAM TRAP';
   P.stampTxt = trap ? '⚠ ЛОВУШКА' : b.ch === 'НА ЭКЗАМЕНЕ' ? 'ЭТО БУДЕТ В БИЛЕТЕ' : b.play ? 'ТВОЯ ОЧЕРЕДЬ' : b.ask ? 'ПРОВЕРЬ СЕБЯ' : b.recap ? 'ЗАПОМНИ' : b.fPos === 'center' ? 'ГЛАВНАЯ ФОРМУЛА' : (b.card && /^ЗАДАЧА/.test(b.card.k) && !/^ЗАДАЧА/.test(prev?.card?.k || '')) ? 'ЗАДАЧА ИЗ БИЛЕТА' : '';
   P.stampCls = trap ? 'red' : b.ask || b.play ? 'blue' : '';
@@ -489,6 +543,10 @@ function frame(now){
   if (mont){ const mi = Math.floor((P.t - b._t0) / .85); if (mi !== P.lastMi){ P.lastMi = mi; if (P.playing){ sfx('whoosh', .8); sfx('hit', .6); P.rgbA = .014; P.shake = .15; } if (P.playing) { q('.flash').classList.remove('go'); void q('.flash').offsetWidth; q('.flash').classList.add('go'); } } }
   if (sh.sweep && sh.controls){ const [id, a, z] = sh.sweep, v = a + (z - a) * ease.inout(clamp(vk * 1.1)); const c = sh.controls.find(c => c.id === id); sh.p[id] = c && c.step >= 1 ? Math.round(v / c.step) * c.step : v; }
   if (P.playing || P.wait) P.shotT += dt;
+  { const calm = b.card || b.play || b.recap || b.t === 'title' || (b.ask && P.wait) || mont; const cutEvery = 4 * SPB;
+    const ai = calm ? 0 : Math.floor(P.shotT / cutEvery); if (ai !== sh.ai){ if (sh.ai !== undefined && P.playing && ai){ P.rgbA = Math.max(P.rgbA, .01); sfx('whoosh', .3); sfx('hit', .35); const fl = q('.flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); } sh.ai = ai; }
+    sh.aiT = P.shotT - ai * cutEvery; }
+  if (sh.env && P.playing) sh.env.tick(dt);
   sh.o.update(P.shotT, P.playing ? dt : dt * .25);
   if (mont) sh.o.camera.aspect = P.r.domElement.clientWidth / Math.max(1, P.r.domElement.clientHeight), sh.o.camera.updateProjectionMatrix();
   { const cam = sh.o.camera, c = P.r.domElement, w = c.clientWidth, h = c.clientHeight, want = b.card && w > 700 ? 1 : 0;
@@ -500,6 +558,7 @@ function frame(now){
   P.rp.scene = sh.o.scene; P.rp.camera = sh.o.camera; P.bokeh.scene = sh.o.scene; P.bokeh.camera = sh.o.camera; P.bokeh.uniforms.focus.value = fr; P.bokeh.uniforms.aspect.value = sh.o.camera.aspect; P.composer.render();
   // UI
   q('.pg b').style.width = (P.t / P.total * 100) + '%';
+  { const pr = P.t / P.total; q('.gauge .ga').setAttribute('stroke-dashoffset', (163.4 * (1 - pr)).toFixed(1)); const gb = q('.gauge b'), tx = Math.round(pr * 100) + '%'; if (gb.textContent !== tx) gb.textContent = tx; }
   const f = s => `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2, '0')}`; q('.tm').textContent = `${f(P.t)} / ${f(P.total)}`;
 }
 
