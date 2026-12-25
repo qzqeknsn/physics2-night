@@ -8,9 +8,9 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { SCENES } from './scenes.js?v=1798290000';
-import { buildTaskScene, buildSpec } from './tscene.js?v=1798290000';
-import { buildTeardown } from './teardown.js?v=1798290000';
+import { SCENES } from './scenes.js?v=1798310000';
+import { buildTaskScene, buildSpec } from './tscene.js?v=1798310000';
+import { buildTeardown } from './teardown.js?v=1798310000';
 
 const FILMS = () => window.FILMS || [];
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
@@ -309,6 +309,9 @@ const CSS = `
 #cine .nbk .pv{margin-top:8px;background:#070d16;border:1px solid #2c3a52;border-radius:8px;padding:8px 10px;min-height:40px}#cine .nbk .pv div{padding:4px 0;border-bottom:1px dashed #1f2a3d;overflow-x:auto}#cine .nbk .pv .val{color:#3fd68a;font-weight:700;margin-left:8px}#cine .nbk small{color:#8aa0b4}#cine .nbk .xx{position:sticky;top:0;float:right}
 #cine .faq{position:absolute;z-index:9;left:0;right:0;bottom:64px;max-height:62vh;overflow:auto;background:#0b1220;border-top:2px solid #4cc3ff;transform:translateY(105%);transition:transform .3s;padding:14px max(16px,4vw) 24px;user-select:text;font:15px/1.5 Rubik,sans-serif}#cine.faqon .faq{transform:none}
 #cine .faq h4{font:11px var(--px);color:#4cc3ff;margin:0 0 10px}#cine .faq details{background:#111c30;border:1px solid #2c3a52;border-radius:10px;margin:6px 0;padding:8px 12px}#cine .faq summary{cursor:pointer;font-weight:600;color:#fff}#cine .faq details p{margin:8px 0 2px;color:#cfe0ee}
+#cine .fchip{position:absolute;z-index:6;left:3vw;top:34vh;max-width:min(30vw,380px);background:#0a101c;border:2px solid #ffc94a;border-radius:12px;padding:10px 12px;display:none;font:13px/1.4 Rubik,sans-serif}#cine .fchip.on{display:block;animation:fin .4s}
+#cine .fchip small{display:block;font:9px var(--px);color:#ffc94a;margin-bottom:6px}#cine .fchip button{display:block;width:100%;text-align:left;margin:3px 0;background:#111c30;border:1px solid #2c3a52;color:#fff;border-radius:8px;padding:5px 8px;font:600 12px Rubik;cursor:pointer}#cine .fchip button.how{background:#ffc94a;color:#111;border:0;text-align:center}
+@media (max-width:700px){#cine .fchip{display:none!important}}
 #cine .fm.side{top:auto;bottom:19vh;left:auto;right:4vw;transform:none}
 #cine .fm .katex{font-size:clamp(22px,3.6vw,58px);color:#fff}
 #cine .fm.side .katex{font-size:clamp(18px,2.4vw,40px)}
@@ -388,14 +391,14 @@ function hostEl(){
   <div class="ttl"></div><div class="cap"></div><div class="fm"></div><div class="recap"></div><div class="cardh"></div><div class="sub"></div><div class="stamp"></div><div class="hookbig"></div><div class="mode"></div><svg class="tlsvg"><line/><circle r="7"/></svg><div class="tlab"><small></small><b></b><p></p></div><div class="step"></div><div class="gauge"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="#2c3a52" stroke-width="5"/><circle class="ga" cx="32" cy="32" r="26" fill="none" stroke="#ffc94a" stroke-width="5" stroke-dasharray="163.4" stroke-dashoffset="163.4" transform="rotate(-90 32 32)"/></svg><b>0%</b><small>ГЛАВА</small></div>
   <div class="top"><span class="tl"></span><span><button class="fs" title="Во весь экран">⛶</button> <button class="x" title="Закрыть (Esc)">✕</button></span></div>
   <div class="big"></div><div class="vomsg"></div>
-  <div class="menu"></div><canvas class="ink"></canvas><div class="inkbar"><button data-c="#ffc94a" class="on"></button><button data-c="#ff5a4e"></button><button data-c="#4cc3ff"></button><button data-c="#ffffff"></button><button data-x="clr">🧽 Стереть</button><button data-x="off">✓ Готово</button></div><div class="nbk"></div><div class="faq"></div>
+  <div class="menu"></div><canvas class="ink"></canvas><div class="inkbar"><button data-c="#ffc94a" class="on"></button><button data-c="#ff5a4e"></button><button data-c="#4cc3ff"></button><button data-c="#ffffff"></button><button data-x="clr">🧽 Стереть</button><button data-x="off">✓ Готово</button></div><div class="fchip"></div><div class="nbk"></div><div class="faq"></div>
   <div class="ui"><button class="pp">❚❚</button><button class="pv" title="Назад (←)">⏮</button><button class="nx" title="Дальше (→)">⏭</button>
   <div class="pg"><i></i><b></b></div><span class="tm"></span><button class="nbb" title="Тетрадь: решить задачу из видео, писать формулы, калькулятор">✏️ Решать</button><button class="penb" title="Рисовать прямо на видео">🖊</button><button class="faqb" title="Частые вопросы по главе">❓ Вопросы</button><button class="snd" title="Звук: эффекты + музыка">🔊</button><button class="vo" title="Озвучка ElevenLabs">🎙 Голос</button></div>`;
   document.body.appendChild(d); return d;
 }
 
 export async function openFilm(id){
-  const film = FILMS().find(f => f.id === id); if (!film) return;
+  const film = [...FILMS(), ...(window.FFILMS || [])].find(f => f.id === id); if (!film) return;
   closeFilm();
   const d = hostEl(), q = s => d.querySelector(s);
   const canvas = q('canvas.cv');
@@ -473,7 +476,10 @@ function morphFormula(fm, cls, html){                  // 3Blue1Brown-style: sam
     Object.assign(d.style, { position:'fixed', left:o.r.left + 'px', top:o.r.top + 'px', color:o.col, fontSize:o.fs, fontFamily:'KaTeX_Math, KaTeX_Main, serif', zIndex:6, pointerEvents:'none' });
     document.body.appendChild(d); d.animate([{ opacity:1 }, { opacity:0, transform:'translateY(-50px) scale(.4) rotate(-20deg)', filter:'blur(3px)' }], { duration:600, easing:'ease-in', fill:'forwards' }).onfinish = () => d.remove(); });
 }
-function fireFormula(b){ if (P.pendF){ const [c, h] = P.pendF; P.pendF = null; P.fired.f = 1; morphFormula(P.q('.fm'), c, h); if (P.playing) sfx('whoosh', .5); return; }
+function formulaChip(){ const ch = P.q('.fchip'); if (P.film.formula){ ch.classList.remove('on'); return; } const F = (window.FORMULAS || []).find(x => x.ch === P.film.id); if (!F) return;
+  ch.innerHTML = `<small>📚 ЭТО НА ЭКЗАМЕНЕ</small>${F.tasks.slice(0, 3).map(x => `<button data-task="${x.id}">✏️ ${esc(x.t.src || 'задача')}</button>`).join('')}<button class="how">▶ Откуда формула ${esc(F.name.toLowerCase())}</button>`;
+  ch.classList.add('on'); ch.querySelectorAll('[data-task]').forEach(b => b.onclick = () => { notebook(true); drawNotebook(b.dataset.task); }); ch.querySelector('.how').onclick = () => openFilm('f' + F.ch); }
+function fireFormula(b){ formulaChip(); if (P.pendF){ const [c, h] = P.pendF; P.pendF = null; P.fired.f = 1; morphFormula(P.q('.fm'), c, h); if (P.playing) sfx('whoosh', .5); return; }
   P.fired.f = 1; const fm = P.q('.fm'); fm.style.opacity = ''; fm.classList.remove('slam'); void fm.offsetWidth; fm.classList.add('slam'); if (P.playing){ sfx(b.fSfx || 'boom', .8); P.shake = .18; P.rgbA = .01; } }
 function fireStamp(){ P.fired.st = 1; const st = P.q('.stamp'); st.textContent = P.stampTxt; st.className = 'stamp ' + P.stampCls; void st.offsetWidth; st.className = 'stamp on ' + P.stampCls; if (P.playing){ sfx('boom', .9); sfx('hit'); P.shake = .3; P.rgbA = .016; } }
 function buildLines(words, paraT){ P.lines = null; P.line = -1; if (!words || !words.length) return; const L = []; let cur = []; const starts = (paraT || []).map(t => t[0]).slice(1); let pi = 0;
@@ -595,7 +601,7 @@ function beatAt(t){ const bs = P.film.beats; for (let i = bs.length - 1; i >= 0;
 
 function enterBeat(i){ if (P) P.prevFOn = !!(P.fired && P.fired.f) && P.cur >= 0 && P.cur === i - 1;
   const film = P.film, b = film.beats[i], prev = film.beats[P.cur], q = P.q;
-  P.cur = i; P.fired = {};
+  P.cur = i; P.fired = {}; P.q('.fchip')?.classList.remove('on');
   const key = JSON.stringify(b.shot || ['title']);
   if (!P.shot || P.shot.key !== key){
     if (P.shot && P.shot.o.scene) disposeScene(P.shot.o.scene); whirr(false);
@@ -664,7 +670,7 @@ function end(){ pause(); const q = P.q; q('.sub').innerHTML = ''; bigPlay(false)
   b.querySelector('.again').onclick = () => { b.innerHTML = ''; seek(0); play(); }; b.querySelector('.close').onclick = () => { const id = P.film.id; closeFilm(); window.dispatchEvent(new CustomEvent('cine-done', { detail:id })); };
   const nb = b.querySelector('.next'); if (nb) nb.onclick = () => openFilm(nb.dataset.id).then(() => play());
   sfx('ding'); }
-function nextBtn(){ const fs = FILMS(), i = fs.indexOf(P.film), n = fs[i + 1]; return n ? ` <button class="next" data-id="${n.id}" style="width:auto;height:auto;border-radius:14px;padding:12px 22px;font:700 16px Rubik">Следующая глава ▶</button>` : ''; }
+function nextBtn(){ if (P.film.formula) return ` <button class="next" data-id="${P.film.ch}" style="width:auto;height:auto;border-radius:14px;padding:12px 22px;font:700 16px Rubik">◀ К фильму главы</button>`; const fs = FILMS(), i = fs.indexOf(P.film), n = fs[i + 1]; return n ? ` <button class="next" data-id="${n.id}" style="width:auto;height:auto;border-radius:14px;padding:12px 22px;font:700 16px Rubik">Следующая глава ▶</button>` : ''; }
 
 function tearSfx(e){ if (e === 'clank') sfx('clank', .55); else if (e === 'click') sfx('click', .5); else if (e === 'focus'){ sfx('zoom', .35); P.rgbA = Math.max(P.rgbA, .005); } else if (e === 'runOn') whirr(true); else if (e === 'runOff') whirr(false); }
 function whirr(on){ if (P.whirr){ const w = P.whirr; P.whirr = null; try { w.g.gain.setTargetAtTime(0, AU.ctx.currentTime, .25); setTimeout(() => { try { w.s.stop(); } catch(e) {} }, 900); } catch(e) {} }
@@ -741,8 +747,8 @@ function frame(now){
 }
 
 /* ======================= gallery (the «Кино» page) ======================= */
-export function galleryHTML(done){
-  return `<div class="cgal">${FILMS().map(f => `<button class="cfilm ${f.world}" data-film="${f.id}"><span class="n">${f.n}</span><b>${esc(f.title)}</b><small>${esc(f.en)}</small><em>${esc(f.hook)}</em><i>${Math.round(layoutLen(f) / 60 * 10) / 10} мин · ${f.beats.filter(b => b.ask).length} вопроса · ${f.beats.filter(b => b.play).length ? '🕹' : ''} ${done && done[f.id] ? '✓ просмотрено' : ''}</i></button>`).join('')}</div>`;
+export function galleryHTML(done, list){
+  return `<div class="cgal">${(list || FILMS()).map(f => `<button class="cfilm ${f.world}" data-film="${f.id}"><span class="n">${f.n}</span><b>${esc(f.title)}</b><small>${esc(f.en)}</small><em>${esc(f.hook)}</em><i>${Math.round(layoutLen(f) / 60 * 10) / 10} мин · ${f.formula ? 'вывод по шагам · задачи' : f.beats.filter(b => b.ask).length + ' вопроса'} · ${f.beats.filter(b => b.play).length ? '🕹' : ''} ${done && done[f.id] ? '✓ просмотрено' : ''}</i></button>`).join('')}</div>`;
 }
 function layoutLen(f){ return f.beats.reduce((s, b) => s + beatLen(b) + BREAK, 0); }
 window.__cine = { get P(){ return P; }, seek:t => P && seek(t), play:() => play(), pause:() => pause(), open:openFilm };

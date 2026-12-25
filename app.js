@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { SCENES, makeMap, fmt } from './scenes.js?v=1798290000';
-import { buildTaskScene, TIP3D } from './tscene.js?v=1798290000';
-import { openFilm, galleryHTML } from './cine.js?v=1798290000';
+import { SCENES, makeMap, fmt } from './scenes.js?v=1798310000';
+import { buildTaskScene, TIP3D } from './tscene.js?v=1798310000';
+import { openFilm, galleryHTML } from './cine.js?v=1798310000';
 {
 const L = window.LEVELS, MCQ = window.MCQ, TH = window.THEORY;
 const $ = id => document.getElementById(id);
@@ -53,7 +53,7 @@ function show(v){ if (TEACH.on) stopT(true); view = v; document.querySelectorAll
   if (v === 'cinema') drawCinema(); if (v === 'boss') bossHome(); if (v === 'theory') drawTheory(); if (v === 'formulas') drawFormulas(); }
 /* ---------- 🎬 cinema ---------- */
 const CINE_KEY = 'p2-cine-v1', cineSeen = () => { try { return JSON.parse(localStorage.getItem(CINE_KEY)) || {}; } catch(e) { return {}; } };
-function drawCinema(){ $('cinema').innerHTML = `<div class="chead"><h2>🎬 Кино: 13 глав курса</h2><p>Каждая тема — динамичный ролик: 3D, формулы, ловушки экзамена, паузы «покрути сам» и «проверь себя». Субтитры по-русски, термины — на английском. Голос: кнопка <b>🎙 Голос</b> в плеере → текст для ElevenLabs → загрузи MP3, и ролик сам подстроится. Управление: пробел, ← →, F, Esc.</p></div>${galleryHTML(cineSeen())}`; }
+function drawCinema(){ $('cinema').innerHTML = `<div class="chead"><h2>🎬 Кино: 13 глав курса</h2><p>Каждая тема — динамичный ролик: 3D, формулы, ловушки экзамена, паузы «покрути сам» и «проверь себя». Субтитры по-русски, термины — на английском. Голос: кнопка <b>🎙 Голос</b> в плеере → текст для ElevenLabs → загрузи MP3, и ролик сам подстроится. Управление: пробел, ← →, F, Esc.</p></div>${galleryHTML(cineSeen())}<div class="chead" style="margin-top:28px"><h2>🧮 Формулы: откуда берутся</h2><p>Короткие ролики: вывод главной формулы каждой главы по шагам (буквы перелетают из шага в шаг), что значит каждая буква, в каких задачах экзамена она нужна и главная ловушка.</p></div>${galleryHTML(cineSeen(), window.FFILMS || [])}`; }
 $('cinema').onclick = e => { const b = e.target.closest('[data-film]'); if (b) openFilm(b.dataset.film); };
 window.addEventListener('cine-done', e => { const s = cineSeen(); s[e.detail] = 1; localStorage.setItem(CINE_KEY, JSON.stringify(s)); if (view === 'cinema') drawCinema(); else if (L.find(l => l.id === e.detail)) { openLevel(e.detail); setTab('tasks'); } });
 $('nav').onclick = e => { const b = e.target.closest('button'); if (b) show(b.dataset.v); };
