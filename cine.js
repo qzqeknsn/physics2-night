@@ -7,8 +7,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
-import { SCENES } from './scenes.js?v=1798175000';
-import { buildTaskScene, buildSpec } from './tscene.js?v=1798175000';
+import { SCENES } from './scenes.js?v=1798180000';
+import { buildTaskScene, buildSpec } from './tscene.js?v=1798180000';
 
 const FILMS = () => window.FILMS || [];
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
@@ -140,12 +140,16 @@ const BREAK = 0.9; // seconds of <break> between beats in the VO script
 function beatLen(b){ const n = (b.vo || '').length; return Math.max(b.minD || 0, b.t === 'title' ? Math.max(4.2, n / CPS + 1.6) : Math.max(3.2, n / CPS + .7)); }
 export function voScript(film){ return film.beats.filter(b => b.vo).map(b => b.vo).join(`\n<break time="${BREAK}s" />\n`); }
 
-function layout(film, voDur){
-  const bs = film.beats; bs.forEach((b, i) => b._i = i);
-  if (voDur){ // proportional to characters (+ break) so the timeline follows the real voice
-    const w = bs.map(b => (b.vo || '').length + BREAK*CPS), W = w.reduce((a, b) => a + b, 0), scale = voDur / (W / CPS);
-    let t = 0; bs.forEach((b, i) => { b._d = Math.max(1.2, w[i] / CPS * scale); b._t0 = t; t += b._d; });
-  } else { let t = 0; bs.forEach(b => { b._d = beatLen(b) + BREAK; b._t0 = t; t += b._d; }); }
+function layout(film, voDur, vojson){
+  // timeline is clock-driven; the voice is slaved to it: every beat owns an audio window [_a0, _a0+_al],
+  // and a beat may last longer than its words (_d > _al) so cards can be read — the voice then waits.
+  const bs = film.beats; bs.forEach((b, i) => { b._i = i; b._sub = null; b._a0 = 0; b._al = 0; });
+  const hold = b => b.card ? 6.5 : 0;
+  const m = vojson && voDur && window.mapVO ? window.mapVO(film, vojson, voDur) : null;
+  if (m){ bs.forEach((b, i) => { b._a0 = m[i].t0; b._al = m[i].d; b._sub = m[i].text; }); }
+  else if (voDur){ const w = bs.map(b => (b.vo || '').length + BREAK*CPS), W = w.reduce((a, b) => a + b, 0); let a = 0; bs.forEach((b, i) => { b._a0 = a; b._al = voDur * w[i] / W; a += b._al; }); }
+  let t = 0; bs.forEach(b => { b._d = voDur ? Math.max(1, b._al, hold(b)) : beatLen(b) + BREAK; b._t0 = t; t += b._d; });
+  P && (P.synced = !!m);
   const last = bs[bs.length - 1]; return last._t0 + last._d;
 }
 
@@ -253,10 +257,13 @@ export async function openFilm(id){
   drawTicks();
   wireUI();
   // voice: vo/<id>.mp3 next to the site, else the one the user loaded before
-  let blob = await voGet(film.id), url = null;
-  if (blob) url = URL.createObjectURL(blob);
-  else { try { const h = await fetch(`vo/${film.id}.mp3`, { method:'HEAD' }); if (h.ok && (h.headers.get('content-type') || '').includes('audio')) url = `vo/${film.id}.mp3`; } catch(e) {} }
-  if (url) await setVO(url, !!blob);
+  // 1) the site's own voice + word timings (exact sync)  2) a file the user loaded  3) a bare vo/<id>.mp3
+  let url = null, vj = null, blob = null;
+  try { const r = await fetch(`vo/${film.id}.json`); if (r.ok) vj = await r.json(); } catch(e) {}
+  if (vj){ try { const h = await fetch(`vo/${film.id}.mp3`, { method:'HEAD' }); if (h.ok) url = `vo/${film.id}.mp3`; else vj = null; } catch(e) { vj = null; } }
+  if (!url){ blob = await voGet(film.id); if (blob) url = URL.createObjectURL(blob);
+    else { try { const h = await fetch(`vo/${film.id}.mp3`, { method:'HEAD' }); if (h.ok && (h.headers.get('content-type') || '').includes('audio')) url = `vo/${film.id}.mp3`; } catch(e) {} } }
+  if (url) await setVO(url, !!blob, vj);
   P.cur = -1; seek(0); bigPlay(true);
   P.raf = requestAnimationFrame(frame);
 }
@@ -269,8 +276,8 @@ export function closeFilm(){
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 }
 
-function setVO(url, stored){
-  return new Promise(res => { const a = new Audio(); a.preload = 'auto'; a.src = url; a.onloadedmetadata = () => { P.audio = a; P.voURL = url; P.total = layout(P.film, a.duration); drawTicks(); P.q('.vo').textContent = '🎙 Голос ✓'; res(true); };
+function setVO(url, stored, vj){
+  return new Promise(res => { const a = new Audio(); a.preload = 'auto'; a.src = url; a.onloadedmetadata = () => { P.audio = a; P.voURL = url; P.total = layout(P.film, a.duration, vj || null); drawTicks(); P.q('.vo').textContent = '🎙 Голос ✓'; res(true); };
     a.onerror = () => res(false); a.onended = () => {}; });
 }
 function drawTicks(){ const pg = P.q('.pg'); pg.querySelectorAll('u').forEach(u => u.remove()); P.film.beats.forEach(b => { if (b.t === 'title' && !b._i) return; const u = document.createElement('u'); if (b.ask || b.play) u.className = 'q'; u.style.left = (b._t0 / P.total * 100) + '%'; pg.appendChild(u); }); }
@@ -315,13 +322,12 @@ function play(){
   if (!P || P.wait) return; au(); if (AU.ctx.state === 'suspended') AU.ctx.resume(); padStart();
   AU.mus.gain.setTargetAtTime(AU.on ? musLevel() : 0, AU.ctx.currentTime, .4);
   P.playing = true; P.d.classList.remove('paused'); P.d.classList.add('open'); P.q('.pp').textContent = '❚❚'; bigPlay(false);
-  if (P.audio){ P.audio.currentTime = Math.min(P.t, P.audio.duration - .05); P.audio.play().catch(() => {}); }
   P.q('.menu').classList.remove('on');
 }
 function pause(){ if (!P) return; P.playing = false; P.d.classList.add('paused'); P.q('.pp').textContent = '▶'; if (P.audio) P.audio.pause(); if (AU.mus) AU.mus.gain.setTargetAtTime(AU.on ? musLevel()*.45 : 0, AU.ctx.currentTime, .4); }
 function toggle(){ P.playing ? pause() : play(); }
 function jump(dir){ const bs = P.film.beats; let i = P.cur + dir; if (dir < 0 && P.t - bs[P.cur]._t0 > 1.5) i = P.cur; i = clamp(i, 0, bs.length - 1); seek(bs[i]._t0 + .01); }
-function seek(t){ P.t = clamp(t, 0, P.total - .01); P.wait = false; P.d.classList.remove('wait'); P.q('.panel')?.remove(); if (P.audio) P.audio.currentTime = P.t; P.cur = -1; P.fired = {}; }
+function seek(t){ P.t = clamp(t, 0, P.total - .01); P.wait = false; P.d.classList.remove('wait'); P.q('.panel')?.remove(); if (P.audio) P.audio.pause(); P.cur = -1; P.fired = {}; }
 
 function beatAt(t){ const bs = P.film.beats; for (let i = bs.length - 1; i >= 0; i--) if (t >= bs[i]._t0) return i; return 0; }
 
@@ -357,7 +363,7 @@ function enterBeat(i){
   const ch = q('.cardh'); ch.innerHTML = b.card ? `<div class="card"><div class="k">${esc(b.card.k)}</div><h4>${esc(b.card.h)}</h4><ul>${b.card.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${b.card.foot ? `<div class="ft">${esc(b.card.foot)}</div>` : ''}</div>` : '';
   P.d.classList.toggle('hascard', !!b.card);
   // subtitles
-  const sub = q('.sub'); const ws = (b.vo || '').split(/\s+/).filter(Boolean); sub.innerHTML = b.t === 'title' ? '' : ws.map(w => `<s>${esc(w)}</s>`).join(' '); P.subN = ws.length;
+  const sub = q('.sub'); const ws = (b._sub || b.vo || '').split(/\s+/).filter(Boolean); sub.innerHTML = b.t === 'title' ? '' : ws.map(w => `<s>${esc(w)}</s>`).join(' '); P.subN = ws.length;
   P.q('.panel')?.remove();
 }
 
@@ -376,7 +382,7 @@ function showPanel(b){
   }
   P.d.appendChild(pn);
 }
-function resume(){ P.wait = false; P.d.classList.remove('wait'); P.q('.panel')?.remove(); const b = P.film.beats[P.cur]; P.t = b._t0 + b._d + .001; if (P.audio) P.audio.currentTime = Math.min(P.t, P.audio.duration - .05); if (P.t >= P.total - .02) return end(); play(); }
+function resume(){ P.wait = false; P.d.classList.remove('wait'); P.q('.panel')?.remove(); const b = P.film.beats[P.cur]; P.t = b._t0 + b._d + .001; if (P.t >= P.total - .02) return end(); play(); }
 function end(){ pause(); const q = P.q; q('.sub').innerHTML = ''; bigPlay(false);
   const b = q('.big'); b.innerHTML = `<div style="text-align:center;pointer-events:auto"><div style="font:800 clamp(26px,4vw,54px) Rubik;margin-bottom:18px">Глава ${P.film.n} пройдена ✓</div><button class="again" style="width:auto;height:auto;border-radius:14px;padding:12px 22px;font:700 16px Rubik">↺ Ещё раз</button> <button class="close" style="width:auto;height:auto;border-radius:14px;padding:12px 22px;font:700 16px Rubik">К задачам →</button>${nextBtn()}</div>`;
   b.querySelector('.again').onclick = () => { b.innerHTML = ''; seek(0); play(); }; b.querySelector('.close').onclick = () => { const id = P.film.id; closeFilm(); window.dispatchEvent(new CustomEvent('cine-done', { detail:id })); };
@@ -390,10 +396,13 @@ function resize(force){ const c = P.r.domElement, w = c.clientWidth, h = c.clien
 function frame(now){
   if (!P) return; P.raf = requestAnimationFrame(frame);
   const dt = Math.min(.05, (now - P.last) / 1000); P.last = now;
-  if (P.playing){ if (P.audio && !P.audio.paused) P.t = P.audio.currentTime; else P.t += dt; }
+  if (P.playing) P.t += dt;
   const film = P.film, i = beatAt(P.t);
   if (i !== P.cur) enterBeat(i);
   const b = film.beats[i], k = clamp((P.t - b._t0) / b._d), q = P.q;
+  if (P.audio){ const a = P.audio, loc = P.t - b._t0;               // voice follows the timeline; waits during holds
+    if (P.playing && !P.wait && loc < b._al - .03){ const want = b._a0 + loc; if (a.paused){ a.currentTime = want; a.play().catch(() => {}); } else if (Math.abs(a.currentTime - want) > .3) a.currentTime = want; }
+    else if (!a.paused) a.pause(); }
   // interactive beats stop at their end
   if ((b.ask || b.play) && P.playing && k > .97 && !P.wait){ P.t = b._t0 + b._d*.97; showPanel(b); }
   if (P.playing && P.t >= P.total - .02 && !P.wait){ P.t = P.total - .02; end(); }
@@ -404,7 +413,7 @@ function frame(now){
   if (b.card){ const li = q('.cardh').querySelectorAll('li, .ft'), n = li.length; for (let j = 0; j < n; j++){ if (k > .08 + j * .78 / n && !li[j].classList.contains('on')){ li[j].classList.add('on'); if (P.playing) sfx('tick', .6); } } }
   if (b.pulse && P.playing) padPulse(true);
   // karaoke subtitles
-  if (P.subN){ const n = Math.floor(clamp(k * 1.08) * P.subN), ss = q('.sub').children; for (let j = 0; j < ss.length; j++){ const on = j < n; if (ss[j]._on !== on){ ss[j]._on = on; ss[j].className = on ? (j === n - 1 ? 'on hot' : 'on') : ''; } else if (on && j === n - 1 && ss[j].className !== 'on hot'){ ss[j].className = 'on hot'; } else if (j < n - 1 && ss[j].className === 'on hot') ss[j].className = 'on'; } }
+  if (P.subN){ const kk = b._al ? clamp((P.t - b._t0) / b._al) : k; const n = Math.floor(clamp(kk * 1.04) * P.subN), ss = q('.sub').children; for (let j = 0; j < ss.length; j++){ const on = j < n; if (ss[j]._on !== on){ ss[j]._on = on; ss[j].className = on ? (j === n - 1 ? 'on hot' : 'on') : ''; } else if (on && j === n - 1 && ss[j].className !== 'on hot'){ ss[j].className = 'on hot'; } else if (j < n - 1 && ss[j].className === 'on hot') ss[j].className = 'on'; } }
   // scene
   const sh = P.shot; resize();
   if (sh.sweep && sh.controls){ const [id, a, z] = sh.sweep, v = a + (z - a) * ease.inout(clamp(k * 1.15)); const c = sh.controls.find(c => c.id === id); sh.p[id] = c && c.step >= 1 ? Math.round(v / c.step) * c.step : v; }

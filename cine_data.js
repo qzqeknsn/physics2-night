@@ -535,3 +535,36 @@ window.FILMS = [
     const ri = film.beats.findIndex(b => b.recap); film.beats.splice(ri < 0 ? film.beats.length : ri, 0, ...out);
   });
 })();
+
+/* ===== voice sync: vo/<id>.json = { paras:[text…], times:[[start,end]…] } → beat timings + subtitles that match the real voice ===== */
+window.mapVO = function(film, vo, dur){
+  const bs = film.beats, P = vo.paras, T = vo.times; if (!P || !T || P.length !== T.length) return null;
+  const ex = bs.findIndex(b => b.t === 'title' && b.ch === 'НА ЭКЗАМЕНЕ'), rc = bs.findIndex(b => b.recap);
+  if (ex < 0 || rc < 0) return null;
+  const nCore = ex, groups = []; // [beatIdx[], paraIdx[]]
+  for (let i = 0; i < nCore; i++) groups.push([[i], [i]]);
+  groups.push([[ex], [nCore]]);
+  const mid = P.map((p, i) => i).slice(nCore + 1, P.length - 1);
+  const kind = p => /^(По теории|Теория|В теории)/.test(p) ? 'th' : /тест/i.test(p) ? 'mc' : 'pr';
+  const bk = b => b.card && /^ТЕОРИЯ/.test(b.card.k) ? 'th' : b.card ? 'pr' : b.ask ? 'mc' : 'pr';
+  const exB = bs.map((b, i) => i).slice(ex + 1, rc);
+  for (const k of ['th', 'pr', 'mc']){ const bi = exB.filter(i => bk(bs[i]) === k), pi = mid.filter(i => kind(P[i]) === k);
+    if (!pi.length && !bi.length) continue;
+    if (!pi.length){ groups[groups.length - 1][0].push(...bi); continue; }           // beats without own words: share the previous window
+    if (!bi.length){ groups[groups.length - 1][1].push(...pi); continue; }           // words without a beat: extend previous
+    if (bi.length === pi.length) bi.forEach((b, j) => groups.push([[b], [pi[j]]])); else groups.push([bi, pi]); }
+  groups.push([[rc], [P.length - 1]]);
+  // timings: each group spans its paragraphs; inside a group words are split between beats by sentence, timed by character share
+  const out = [];
+  groups.sort((a, b) => a[0][0] - b[0][0]);
+  groups.forEach(([bi, pi]) => {
+    const t0 = T[pi[0]][0], t1 = T[pi[pi.length - 1]][1], text = pi.map(i => P[i]).join(' ');
+    if (bi.length === 1){ out.push([bi[0], t0, t1, text]); return; }
+    let sent = text.match(/[^.!?…]+[.!?…]*\s*/g) || [text]; if (sent.length < bi.length) sent = text.split(/(?<=\s)/); const L = text.length; let acc = 0, j = 0; const chunks = bi.map(() => '');
+    sent.forEach(s => { const target = (j + 1) * L / bi.length; if (acc + s.length / 2 > target && j < bi.length - 1) j++; chunks[j] += s; acc += s.length; });
+    let c = 0; bi.forEach((b, k) => { const a = t0 + (t1 - t0) * c / L; c += chunks[k].length; out.push([b, a, t0 + (t1 - t0) * c / L, chunks[k].trim() || text]); });
+  });
+  out.sort((a, b) => a[0] - b[0]);
+  if (out.length !== bs.length) return null;
+  return out.map(([b, a, e, txt], k) => ({ t0: k ? Math.max(0, a - .12) : 0, text: txt, end: e })).map((o, k, arr) => ({ ...o, d: (k < arr.length - 1 ? arr[k + 1].t0 : Math.max(dur, o.end) + 1.2) - o.t0 }));
+};
