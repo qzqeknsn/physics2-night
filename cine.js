@@ -8,9 +8,9 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { SCENES } from './scenes.js?v=1798270000';
-import { buildTaskScene, buildSpec } from './tscene.js?v=1798270000';
-import { buildTeardown } from './teardown.js?v=1798270000';
+import { SCENES } from './scenes.js?v=1798290000';
+import { buildTaskScene, buildSpec } from './tscene.js?v=1798290000';
+import { buildTeardown } from './teardown.js?v=1798290000';
 
 const FILMS = () => window.FILMS || [];
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
@@ -299,6 +299,16 @@ const CSS = `
 #cine .tlsvg{position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none;opacity:0;transition:opacity .3s}#cine .tlsvg.on{opacity:1}#cine .tlsvg line{stroke:#ffc94a;stroke-width:2.5;stroke-dasharray:6 5}#cine .tlsvg circle{fill:none;stroke:#ffc94a;stroke-width:3}
 #cine .tlab{position:absolute;z-index:5;pointer-events:none;max-width:min(34vw,420px);background:#0a101c;border:3px solid #ffc94a;padding:1.2vh 1.2vw;opacity:0;transform:translateY(8px);transition:opacity .25s,transform .25s}#cine .tlab.on{opacity:1;transform:none}
 #cine .tlab small{display:block;font:9px var(--px);color:#ffc94a;letter-spacing:.1em;margin-bottom:6px}#cine .tlab b{display:block;font:clamp(11px,1.25vw,18px)/1.3 var(--px);color:#fff}#cine .tlab p{margin:.8vh 0 0;font:500 clamp(12px,1.15vw,17px)/1.35 Rubik,sans-serif;color:#cfe0ee}#cine .tlab.pop{animation:tlp .35s cubic-bezier(.2,1.5,.4,1)}@keyframes tlp{0%{transform:scale(.85)}100%{transform:none}}
+#cine .ink{position:absolute;inset:0;width:100%;height:100%;z-index:7;pointer-events:none;display:none;cursor:crosshair}#cine.inking .ink{display:block;pointer-events:auto}
+#cine .inkbar{position:absolute;z-index:9;top:8vh;left:50%;transform:translateX(-50%);display:none;gap:6px;background:#0a101c;border:2px solid #ffc94a;border-radius:12px;padding:6px}#cine.inking .inkbar{display:flex}
+#cine .inkbar button{min-width:30px;height:30px;border-radius:8px;border:2px solid #2c3a52;background:var(--c,#1b2536);color:#fff;font:600 13px Rubik;cursor:pointer;padding:0 8px}#cine .inkbar button.on{border-color:#fff}
+#cine .nbk{position:absolute;z-index:9;top:0;right:0;bottom:64px;width:min(440px,94vw);background:#0b1220;border-left:2px solid #ffc94a;transform:translateX(105%);transition:transform .3s;overflow:auto;padding:16px 16px 30px;user-select:text;font:15px/1.45 Rubik,sans-serif}#cine .nbk,#cine .faq{visibility:hidden;pointer-events:none}#cine.nbon .nbk,#cine.faqon .faq{visibility:visible;pointer-events:auto}#cine.nbon .nbk{transform:none}#cine.nbon .ui,#cine.faqon .ui,#cine.inking .ui{opacity:1}
+#cine .nbk h4{font:10px var(--px);color:#ffc94a;letter-spacing:.08em;margin:14px 0 8px}#cine .nbk .tk{background:#111c30;border:1px solid #2c3a52;border-radius:10px;padding:10px 12px}#cine .nbk select,#cine .nbk input,#cine .nbk textarea{width:100%;box-sizing:border-box;background:#070d16;color:#fff;border:1px solid #2c3a52;border-radius:8px;padding:8px;font:15px Rubik,sans-serif}
+#cine .nbk textarea{min-height:120px;font-family:ui-monospace,Menlo,monospace;resize:vertical}#cine .nbk .row{display:flex;gap:6px;align-items:center;margin-top:6px}#cine .nbk .row b{min-width:28px;color:#9fb3c2}#cine .nbk .row input{flex:1;width:auto}#cine .nbk .row b{max-width:45%}#cine .nbk button{background:#1b2536;color:#fff;border:1px solid #2c3a52;border-radius:8px;padding:7px 10px;font:600 13px Rubik;cursor:pointer}#cine .nbk button.go{background:#ffc94a;color:#111;border:0}
+#cine .nbk .res{margin-top:6px;font-weight:600}#cine .nbk .res.ok{color:#3fd68a}#cine .nbk .res.no{color:#ff7a6e}#cine .nbk .hint,#cine .nbk .sol{margin-top:6px;color:#cfe0ee;background:#070d16;border-radius:8px;padding:8px}
+#cine .nbk .pv{margin-top:8px;background:#070d16;border:1px solid #2c3a52;border-radius:8px;padding:8px 10px;min-height:40px}#cine .nbk .pv div{padding:4px 0;border-bottom:1px dashed #1f2a3d;overflow-x:auto}#cine .nbk .pv .val{color:#3fd68a;font-weight:700;margin-left:8px}#cine .nbk small{color:#8aa0b4}#cine .nbk .xx{position:sticky;top:0;float:right}
+#cine .faq{position:absolute;z-index:9;left:0;right:0;bottom:64px;max-height:62vh;overflow:auto;background:#0b1220;border-top:2px solid #4cc3ff;transform:translateY(105%);transition:transform .3s;padding:14px max(16px,4vw) 24px;user-select:text;font:15px/1.5 Rubik,sans-serif}#cine.faqon .faq{transform:none}
+#cine .faq h4{font:11px var(--px);color:#4cc3ff;margin:0 0 10px}#cine .faq details{background:#111c30;border:1px solid #2c3a52;border-radius:10px;margin:6px 0;padding:8px 12px}#cine .faq summary{cursor:pointer;font-weight:600;color:#fff}#cine .faq details p{margin:8px 0 2px;color:#cfe0ee}
 #cine .fm.side{top:auto;bottom:19vh;left:auto;right:4vw;transform:none}
 #cine .fm .katex{font-size:clamp(22px,3.6vw,58px);color:#fff}
 #cine .fm.side .katex{font-size:clamp(18px,2.4vw,40px)}
@@ -378,9 +388,9 @@ function hostEl(){
   <div class="ttl"></div><div class="cap"></div><div class="fm"></div><div class="recap"></div><div class="cardh"></div><div class="sub"></div><div class="stamp"></div><div class="hookbig"></div><div class="mode"></div><svg class="tlsvg"><line/><circle r="7"/></svg><div class="tlab"><small></small><b></b><p></p></div><div class="step"></div><div class="gauge"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="#2c3a52" stroke-width="5"/><circle class="ga" cx="32" cy="32" r="26" fill="none" stroke="#ffc94a" stroke-width="5" stroke-dasharray="163.4" stroke-dashoffset="163.4" transform="rotate(-90 32 32)"/></svg><b>0%</b><small>ГЛАВА</small></div>
   <div class="top"><span class="tl"></span><span><button class="fs" title="Во весь экран">⛶</button> <button class="x" title="Закрыть (Esc)">✕</button></span></div>
   <div class="big"></div><div class="vomsg"></div>
-  <div class="menu"></div>
+  <div class="menu"></div><canvas class="ink"></canvas><div class="inkbar"><button data-c="#ffc94a" class="on"></button><button data-c="#ff5a4e"></button><button data-c="#4cc3ff"></button><button data-c="#ffffff"></button><button data-x="clr">🧽 Стереть</button><button data-x="off">✓ Готово</button></div><div class="nbk"></div><div class="faq"></div>
   <div class="ui"><button class="pp">❚❚</button><button class="pv" title="Назад (←)">⏮</button><button class="nx" title="Дальше (→)">⏭</button>
-  <div class="pg"><i></i><b></b></div><span class="tm"></span><button class="snd" title="Звук: эффекты + музыка">🔊</button><button class="vo" title="Озвучка ElevenLabs">🎙 Голос</button></div>`;
+  <div class="pg"><i></i><b></b></div><span class="tm"></span><button class="nbb" title="Тетрадь: решить задачу из видео, писать формулы, калькулятор">✏️ Решать</button><button class="penb" title="Рисовать прямо на видео">🖊</button><button class="faqb" title="Частые вопросы по главе">❓ Вопросы</button><button class="snd" title="Звук: эффекты + музыка">🔊</button><button class="vo" title="Озвучка ElevenLabs">🎙 Голос</button></div>`;
   document.body.appendChild(d); return d;
 }
 
@@ -480,6 +490,7 @@ function wireUI(){
   q('.snd').onclick = () => { AU.on = !AU.on; q('.snd').classList.toggle('off', !AU.on); q('.snd').textContent = AU.on ? '🔊' : '🔇'; if (AU.mus) AU.mus.gain.setTargetAtTime(AU.on && P.playing ? musLevel() : 0, AU.ctx.currentTime, .2); };
   q('.pg').onclick = e => { const rc = q('.pg').getBoundingClientRect(); seek(clamp((e.clientX - rc.left) / rc.width) * P.total); };
   q('.vo').onclick = () => voMenu();
+  q('.nbb').onclick = () => notebook(); q('.penb').onclick = () => ink(!P.d.classList.contains('inking')); q('.faqb').onclick = () => faq();
   P.d.querySelector('canvas.cv').onclick = () => { if (!P.wait) toggle(); };
   document.addEventListener('keydown', onKey);
 }
@@ -514,13 +525,69 @@ function voiceFX(a){ if (!a || a._fx) return; a._fx = 1; try { const u = new URL
   const L = C.sampleRate * .45 | 0, ir = C.createBuffer(2, L, C.sampleRate); for (let ch = 0; ch < 2; ch++){ const d = ir.getChannelData(ch); for (let k = 0; k < L; k++) d[k] = (Math.random() * 2 - 1) * Math.pow(1 - k / L, 3); } cv.buffer = ir;
   src.connect(hp); hp.connect(pk); pk.connect(cp); cp.connect(dry); cp.connect(cv); cv.connect(wet); dry.connect(C.destination); wet.connect(C.destination); } catch(e) {} }
 function play(){
-  if (!P || P.wait) return; au(); if (AU.ctx.state === 'suspended') AU.ctx.resume(); padStart(); loadSamples(); voiceFX(P.audio);
+  if (!P || P.wait) return; P.d.classList.remove('nbon', 'faqon', 'inking'); au(); if (AU.ctx.state === 'suspended') AU.ctx.resume(); padStart(); loadSamples(); voiceFX(P.audio);
   AU.mus.gain.setTargetAtTime(AU.on ? musLevel() : 0, AU.ctx.currentTime, .4);
   P.playing = true; P.d.classList.remove('paused'); P.d.classList.add('open'); P.q('.pp').textContent = '❚❚'; bigPlay(false);
   P.q('.menu').classList.remove('on');
 }
 function pause(){ if (!P) return; whirr(false); P.playing = false; P.d.classList.add('paused'); P.q('.pp').textContent = '▶'; if (P.audio) P.audio.pause(); if (AU.mus) AU.mus.gain.setTargetAtTime(AU.on ? musLevel()*.45 : 0, AU.ctx.currentTime, .4); }
 function toggle(){ P.playing ? pause() : play(); }
+
+/* ======================= notebook: solve the task from the video, write formulas, calculator ======================= */
+function taskById(id){ const [lv, n] = String(id).split(':'); const L = (window.LEVELS || []).find(l => l.id === lv); return L && L.tasks[+n] ? { L, t:L.tasks[+n], id } : null; }
+function curTaskId(){ const bs = P.film.beats; for (let d = 0; d < bs.length; d++) for (const j of [P.cur - d, P.cur + d]){ const b = bs[j]; if (b && b.shot && b.shot[0] === 'task') return b.shot[1]; } return P.film.id + ':0'; }
+function numIn(str){ let s = String(str).trim().replace(/\s/g, '').replace(/−/g, '-').replace(/,/g, '.'); s = s.replace(/[×x*·]10\^?\(?([-+]?\d+)\)?/i, 'e$1').replace(/^10\^?([-+]?\d+)$/, '1e$1'); const v = parseFloat(s); return isFinite(v) ? v : NaN; }
+function checkPart(part, raw){ const x = numIn(raw); if (isNaN(x)) return [0, 'Введи число (1.6e-19 или 1.6×10^-19)']; if (part.abs || part.a === 0) return Math.abs(x) < 1e-9 ? [1, 'Верно!'] : [0, 'Подумай: может, тут ноль?'];
+  const rel = Math.abs(x - part.a) / Math.abs(part.a), tol = part.tol || .02; if (rel <= tol || Math.abs(Math.abs(x) - Math.abs(part.a)) / Math.abs(part.a) <= tol) return [1, 'Верно! 🎉'];
+  const r = Math.log10(Math.abs(x / part.a)); if (Math.abs(r - Math.round(r)) < .02 && Math.round(r)) return [0, `Цифры верные, ошибка в 10^${Math.round(r)} — проверь приставки и степени`]; return [0, rel < .15 ? 'Очень близко — проверь округление' : 'Пока не то. Открой подсказку'];  }
+const GREEK = { eps0:'\\varepsilon_0', epsilon0:'\\varepsilon_0', mu0:'\\mu_0', epsilon:'\\varepsilon', eps:'\\varepsilon', Delta:'\\Delta', lambda:'\\lambda', sigma:'\\sigma', rho:'\\rho', theta:'\\theta', omega:'\\omega', tau:'\\tau', Phi:'\\Phi', phi:'\\phi', kappa:'\\kappa', alpha:'\\alpha', mu:'\\mu', pi:'\\pi' };
+function toTex(line){ let s = line.replace(/\b(eps0|epsilon0|mu0|epsilon|eps|Delta|lambda|sigma|rho|theta|omega|tau|Phi|phi|kappa|alpha|mu|pi)\b/g, m => GREEK[m] + ' ');
+  for (let k = 0; k < 4; k++) s = s.replace(/sqrt\(([^()]*)\)/g, '\\sqrt{$1}');
+  s = s.replace(/\(([^()]*)\)\s*\/\s*\(([^()]*)\)/g, '\\frac{$1}{$2}').replace(/([\w.\\{}^]+)\s*\/\s*([\w.\\{}^]+)/g, '\\frac{$1}{$2}');
+  s = s.replace(/\^\(([^()]*)\)/g, '^{$1}').replace(/_\(([^()]*)\)/g, '_{$1}').replace(/\^(-?[\w.]+)/g, '^{$1}').replace(/_(\w+)/g, '_{$1}').replace(/\*/g, '\\cdot ').replace(/(\d)\s*[x×]\s*10/g, '$1\\times 10');
+  return s; }
+function calc(line){ let e = (line.includes('=') ? line.split('=').pop() : line).trim(); if (!e || !/\d/.test(e)) return null;
+  e = e.replace(/(\d(?:\.\d+)?)\s*[x×*·]\s*10\s*\^\s*\(?\s*([-+]?\d+)\s*\)?/g, '($1e$2)').replace(/−/g, '-').replace(/,/g, '.').replace(/\^/g, '**').replace(/×|·/g, '*')
+    .replace(/\bsqrt\b/g, 'S').replace(/\bpi\b|π/g, 'P').replace(/\beps0\b|ε0|ε₀/g, '(8.854e-12)').replace(/\bmu0\b|μ0|μ₀/g, '(1.2566e-6)').replace(/\bk\b/g, '(8.99e9)').replace(/\bsin\b/g, 'N').replace(/\bcos\b/g, 'C').replace(/\btan\b/g, 'T');
+  if (!/^[0-9eE+\-*/().\sSPNCT]*$/.test(e)) return null;
+  try { const v = Function('S', 'P', 'N', 'C', 'T', '"use strict";return (' + e + ')')(Math.sqrt, Math.PI, d => Math.sin(d * Math.PI / 180), d => Math.cos(d * Math.PI / 180), d => Math.tan(d * Math.PI / 180)); if (typeof v !== 'number' || !isFinite(v)) return null;
+    if (v !== 0 && (Math.abs(v) >= 1e4 || Math.abs(v) < 1e-3)){ const [m, x] = v.toExponential(3).split('e'); return `${(+m).toString()} × 10^${+x}`; } return String(+v.toPrecision(5)); } catch(err) { return null; } }
+function notebook(open){ const d = P.d, on = open ?? !d.classList.contains('nbon'); d.classList.remove('faqon'); d.classList.toggle('nbon', on); if (!on) return; pause(); drawNotebook(curTaskId()); }
+function drawNotebook(id){ const nb = P.q('.nbk'), T = taskById(id), L = (window.LEVELS || []).find(l => l.id === String(id).split(':')[0]) || {}, key = 'p2-nb-' + P.film.id;
+  nb.innerHTML = `<button class="xx">✕</button><h4>ЗАДАЧА ИЗ ВИДЕО</h4>
+    <select class="tsel">${(L.tasks || []).map((t, i) => `<option value="${L.id}:${i}" ${`${L.id}:${i}` === id ? 'selected' : ''}>${i + 1}. ${esc(t.t.slice(0, 60))}${t.exam ? ' ★' : ''}</option>`).join('')}</select>
+    ${T ? `<div class="tk" style="margin-top:8px">${esc(T.t.t)}${T.t.src ? `<br><small>источник: ${esc(T.t.src)}</small>` : ''}
+      ${T.t.parts.map((p, j) => `<div class="row"><b>${esc(p.q)}</b><input data-j="${j}" placeholder="ответ${p.u ? ', ' + esc(p.u) : ''}"><button class="go" data-j="${j}">✓</button></div><div class="res" data-r="${j}"></div>`).join('')}
+      <div class="row"><button class="hb">💡 Подсказка</button><button class="sb">📖 Решение</button></div><div class="hs"></div></div>` : '<small>В этой главе нет задач.</small>'}
+    <h4>ЧЕРНОВИК · ФОРМУЛЫ И КАЛЬКУЛЯТОР</h4>
+    <textarea class="draft" placeholder="Пиши как в тетради, каждая строка — формула:
+F = k*q1*q2/r^2
+F = 8.99e9 * 2e-6 * 3e-6 / 0.5^2
+v = sqrt(2*1.6e-19*100/9.11e-31)
+C = eps0*A/d"></textarea>
+    <small>^ степень, _ индекс, sqrt( ), eps0, mu0, pi, k, sin(30) в градусах. Если в строке числа — справа появится ответ.</small><div class="pv"></div>`;
+  const ta = nb.querySelector('.draft'), pv = nb.querySelector('.pv'); ta.value = localStorage.getItem(key) || '';
+  const render = () => { localStorage.setItem(key, ta.value); pv.innerHTML = ta.value.split('\n').filter(l => l.trim()).map(l => { const v = calc(l); return `<div>${tex(toTex(l))}${v ? `<span class="val">= ${esc(v)}</span>` : ''}</div>`; }).join('') || '<small>здесь появятся красивые формулы</small>'; };
+  ta.oninput = render; render();
+  nb.querySelector('.xx').onclick = () => notebook(false); nb.querySelector('.tsel').onchange = e => drawNotebook(e.target.value);
+  if (!T) return; let hn = 0; const hs = nb.querySelector('.hs');
+  nb.querySelectorAll('button.go').forEach(b => b.onclick = () => { const j = +b.dataset.j, [ok, m] = checkPart(T.t.parts[j], nb.querySelector(`input[data-j="${j}"]`).value), r = nb.querySelector(`[data-r="${j}"]`); r.className = 'res ' + (ok ? 'ok' : 'no'); r.textContent = m; sfx(ok ? 'ding' : 'tick', .7); });
+  nb.querySelectorAll('input[data-j]').forEach(i => i.onkeydown = e => { if (e.key === 'Enter') nb.querySelector(`button.go[data-j="${i.dataset.j}"]`).click(); });
+  nb.querySelector('.hb').onclick = () => { const h = T.t.hints || []; if (hn < h.length){ hs.insertAdjacentHTML('beforeend', `<div class="hint">💡 ${esc(h[hn++])}</div>`); } };
+  nb.querySelector('.sb').onclick = () => { if (!hs.querySelector('.sol')) hs.insertAdjacentHTML('beforeend', `<div class="sol">📖 ${esc(T.t.sol || T.t.parts.map(p => p.q + ' = ' + p.a + ' ' + (p.u || '')).join('; '))}</div>`); };
+}
+/* drawing on top of the video */
+function ink(on){ const d = P.d, c = P.q('.ink'); d.classList.toggle('inking', on); if (!on) return; pause(); const r = c.getBoundingClientRect(), k = devicePixelRatio || 1;
+  if (c.width !== Math.round(r.width * k)){ c.width = r.width * k; c.height = r.height * k; } const g = c.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); g.lineCap = g.lineJoin = 'round'; g.lineWidth = 4;
+  let col = P.inkCol || '#ffc94a', down = false; g.strokeStyle = col;
+  P.q('.inkbar').querySelectorAll('button[data-c]').forEach(b => { b.style.setProperty('--c', b.dataset.c); b.onclick = () => { P.q('.inkbar .on')?.classList.remove('on'); b.classList.add('on'); P.inkCol = col = b.dataset.c; g.strokeStyle = col; }; });
+  P.q('.inkbar [data-x="clr"]').onclick = () => g.clearRect(0, 0, c.width, c.height); P.q('.inkbar [data-x="off"]').onclick = () => ink(false);
+  c.onpointerdown = e => { down = true; c.setPointerCapture(e.pointerId); g.beginPath(); g.moveTo(e.offsetX, e.offsetY); };
+  c.onpointermove = e => { if (!down) return; g.lineTo(e.offsetX, e.offsetY); g.stroke(); }; c.onpointerup = () => down = false; }
+/* frequently asked questions under the video */
+function faq(open){ const d = P.d, on = open ?? !d.classList.contains('faqon'); d.classList.remove('nbon'); d.classList.toggle('faqon', on); if (!on) return; pause();
+  const L = (window.FAQ || {})[P.film.id] || []; P.q('.faq').innerHTML = `<h4>❓ ЧАСТЫЕ ВОПРОСЫ · ГЛАВА ${P.film.n}</h4>${L.map(([qq, a]) => `<details><summary>${esc(qq)}</summary><p>${esc(a)}</p></details>`).join('')}<div style="margin-top:10px"><button class="faqx" style="background:#1b2536;color:#fff;border:1px solid #2c3a52;border-radius:8px;padding:7px 12px;cursor:pointer">✕ Закрыть</button></div>`;
+  P.q('.faqx').onclick = () => faq(false); }
 function jump(dir){ const bs = P.film.beats; let i = P.cur + dir; if (dir < 0 && P.t - bs[P.cur]._t0 > 1.5) i = P.cur; i = clamp(i, 0, bs.length - 1); seek(bs[i]._t0 + .01); }
 function seek(t){ P.t = clamp(t, 0, P.total - .01); P.wait = false; P.d.classList.remove('wait'); P.q('.panel')?.remove(); if (P.audio) P.audio.pause(); P.cur = -1; P.fired = {}; P.wf = {}; P.line = -1; }
 
