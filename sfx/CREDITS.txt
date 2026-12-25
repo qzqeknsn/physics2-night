@@ -1,2 +1,2 @@
 Sound effects: Mixkit (mixkit.co), Mixkit Sound Effects Free License.
-whoosh1=1471 whoosh2=1491 boom=788 hit=2364 tick=1061 zap=2600 clank=1121 click=1123 slide=1531 whirr=1613 metal=1485 zoom=2622
+whoosh1=1471 boom=788 tick=1061 zap=2600 clank=1121 click=1123 slide=1531 whirr=1613 zoom=2622

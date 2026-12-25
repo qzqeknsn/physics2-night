@@ -8,9 +8,9 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { SCENES } from './scenes.js?v=1798230000';
-import { buildTaskScene, buildSpec } from './tscene.js?v=1798230000';
-import { buildTeardown } from './teardown.js?v=1798230000';
+import { SCENES } from './scenes.js?v=1798240000';
+import { buildTaskScene, buildSpec } from './tscene.js?v=1798240000';
+import { buildTeardown } from './teardown.js?v=1798240000';
 
 const FILMS = () => window.FILMS || [];
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
@@ -69,10 +69,11 @@ const SFX = {
     g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.16*v, t + .3); g.gain.exponentialRampToValueAtTime(.0001, t + 2.4); o.connect(f).connect(g).connect(AU.sfx); o.start(t); o.stop(t + 2.5); },
 };
 // real recorded SFX (Mixkit free licence, sfx/*.mp3); the synth versions stay as a fallback
-const SMP = {}, SMPN = ['whoosh1', 'whoosh2', 'boom', 'hit', 'tick', 'zap', 'clank', 'click', 'slide', 'whirr', 'metal', 'zoom'];
+const SMP = {}, SMPN = ['whoosh1', 'boom', 'tick', 'zap', 'clank', 'click', 'slide', 'whirr', 'zoom'];
 function loadSamples(){ if (loadSamples.done) return; loadSamples.done = 1; SMPN.forEach(n => fetch(new URL(`./sfx/${n}.mp3`, import.meta.url)).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => AU.ctx.decodeAudioData(b)).then(buf => SMP[n] = buf).catch(() => {})); }
 function smp(n, v = 1, rate = 1){ const b = SMP[n]; if (!b) return false; const s = AU.ctx.createBufferSource(), g = AU.ctx.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = v; s.connect(g).connect(AU.sfx); s.start(); return true; }
-const SMAP = { whoosh:v => smp(Math.random() < .5 ? 'whoosh1' : 'whoosh2', .55 * v, .9 + Math.random() * .2), boom:v => smp('boom', .7 * v), hit:v => smp('metal', .45 * v, .95 + Math.random() * .1),
+let lastWh = -9;
+const SMAP = { whoosh:v => { const t = AU.ctx.currentTime; if (t - lastWh < 2.5) return true; lastWh = t; return smp('whoosh1', .35 * v, .95 + Math.random() * .1); }, boom:v => smp('boom', .55 * v), hit:() => true,   // no metal/sword hits; whoosh is soft and rare
   tick:v => smp('tick', .45 * v, 1.1 + Math.random() * .2), zap:v => smp('zap', .4 * v), clank:v => smp('clank', v, .9 + Math.random() * .2), click:v => smp('click', v), zoom:v => smp('zoom', v), slide:v => smp('slide', v) };
 function sfx(name, ...a){ if (!AU.on || !AU.ctx) return; loadSamples(); if (SMAP[name] && SMAP[name](a[0] ?? 1)) return; if (!SFX[name]) return; try { SFX[name](...a); } catch(e) {} }
 /* music: dark cinematic pad (i–VI–III–VII) + sub pulse; chord moves with the beat */
@@ -647,13 +648,13 @@ function frame(now){
   if (P.subN){ const kk = b._al ? clamp((P.t - b._t0) / b._al) : k; const n = Math.floor(clamp(kk * 1.04) * P.subN), ss = q('.sub').children; for (let j = 0; j < ss.length; j++){ const on = j < n; if (ss[j]._on !== on){ ss[j]._on = on; ss[j].className = on ? (j === n - 1 ? 'on hot' : 'on') : ''; } else if (on && j === n - 1 && ss[j].className !== 'on hot'){ ss[j].className = 'on hot'; } else if (j < n - 1 && ss[j].className === 'on hot') ss[j].className = 'on'; } }
   // scene
   const sh = mont ? P.montage[Math.floor((P.t - b._t0) / .85) % P.montage.length] : P.shot; resize();
-  if (mont){ const mi = Math.floor((P.t - b._t0) / .85); if (mi !== P.lastMi){ P.lastMi = mi; if (P.playing){ sfx('whoosh', .8); sfx('hit', .6); P.rgbA = .014; P.shake = .15; } if (P.playing) { softFlash(); } } }
+  if (mont){ const mi = Math.floor((P.t - b._t0) / .85); if (mi !== P.lastMi){ P.lastMi = mi; if (P.playing){ sfx('tick', .5); P.rgbA = .014; P.shake = .15; } if (P.playing) { softFlash(); } } }
   if (sh.sweep && sh.controls){ const [id, a, z] = sh.sweep, v = a + (z - a) * ease.inout(clamp(vk * 1.1)); const c = sh.controls.find(c => c.id === id); sh.p[id] = c && c.step >= 1 ? Math.round(v / c.step) * c.step : v; }
   if (P.playing || P.wait) P.shotT += dt;
   if (sh.o.tear && !mont){ const ev = sh.o.tear(k, P.t); if (P.playing) ev.forEach(tearSfx); sh.target.copy(sh.o.focus); sh.sph.radius = sh.baseR * sh.o.focusR; }
   tearCallout(sh, mont);
   { const calm = b.card || b.play || b.recap || b.t === 'title' || (b.ask && P.wait) || mont || sh.o.tear; const cutEvery = 4 * SPB;
-    const ai = calm ? 0 : Math.floor(P.shotT / cutEvery); if (ai !== sh.ai){ if (sh.ai !== undefined && P.playing && ai){ P.rgbA = Math.max(P.rgbA, .01); sfx('whoosh', .3); sfx('hit', .35); } sh.ai = ai; }
+    const ai = calm ? 0 : Math.floor(P.shotT / cutEvery); if (ai !== sh.ai){ if (sh.ai !== undefined && P.playing && ai){ P.rgbA = Math.max(P.rgbA, .01); } sh.ai = ai; }
     sh.aiT = P.shotT - ai * cutEvery; }
   if (sh.env && P.playing){ sh.env.tick(dt); sh.env.mech?.forEach(f => f(P.shotT)); }
   sh.o.update(P.shotT, P.playing ? dt : dt * .25);
