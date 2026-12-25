@@ -83,14 +83,14 @@ function motor(gen){
   }, { fx:fxF });
   const comm = R.add(gen ? 'Slip rings' : 'Commutator', gen ? 'Контактные кольца — ток не переключается, выходит переменный' : 'Коллектор — каждые пол-оборота меняет направление тока, мотор крутится дальше',
     gen ? /^(кольц|контакт)/ : /^(коллектор|полукольц|переключ|меня)/, [1.5, 0, 0], g => {
-    if (gen){ [1.2, 1.45].forEach(x => { const r = alongX(G(new THREE.CylinderGeometry(.3, .3, .14, 28), 0xffc94a, { metalness:.8 })); r.position.x = x; g.add(r); }); }
-    else for (let h = 0; h < 2; h++){ const s = alongX(G(new THREE.CylinderGeometry(.32, .32, .45, 24, 1, false, h * Math.PI + .14, Math.PI - .28), 0xffc94a, { metalness:.8 })); s.position.x = 1.28; g.add(s); } });
+    if (gen){ [1.2, 1.45].forEach(x => { const r = alongX(G(new THREE.CylinderGeometry(.3, .3, .14, 28), 0xffc94a, { metalness:.4 })); r.position.x = x; g.add(r); }); }
+    else for (let h = 0; h < 2; h++){ const s = alongX(G(new THREE.CylinderGeometry(.32, .32, .45, 24, 1, false, h * Math.PI + .14, Math.PI - .28), 0xffc94a, { metalness:.4 })); s.position.x = 1.28; g.add(s); } });
   R.add('Brushes', 'Щётки — графит прижат пружиной, подводят ток от батареи', /^(щётк|щетк|графит|пружин|подвод)/, [2.7, 0, 0], g => {
     [1, -1].forEach(sd => { const b = G(new THREE.BoxGeometry(.26, .3, .26), 0x2b2b2e, { metalness:.1 }); b.position.set(1.32, sd * .5, 0); g.add(b);
       const sp = new THREE.Mesh(helix(.08, .35, 5, .02), M(0xc8d2de)); sp.position.set(1.32, sd * .82, 0); g.add(sp);
       const w = new THREE.Mesh(polyTube([V(1.32, sd * 1, 0), V(1.32, sd * 1.4, 0), V(2.4, sd * 1.4, 0)], .035, false), M(sd > 0 ? 0xff5a4e : 0x3d8bff)); g.add(w); }); });
   R.add('Shaft', gen ? 'Вал — сюда подключают турбину или ручку' : 'Вал — передаёт вращение вентилятору или колесу', /^(вал|ось)$/, [-2.5, 0, 0], g => {
-    g.add(alongX(G(new THREE.CylinderGeometry(.1, .1, 4.4, 12), 0xd0d8e4, { metalness:.9 }))); const key = alongX(G(new THREE.CylinderGeometry(.3, .3, .1, 6), 0xffc94a)); key.position.x = -2; g.add(key); });
+    g.add(alongX(G(new THREE.CylinderGeometry(.1, .1, 4.4, 12), 0xd0d8e4, { metalness:.4 }))); const key = alongX(G(new THREE.CylinderGeometry(.3, .3, .1, 6), 0xffc94a)); key.position.x = -2; g.add(key); });
   let lamp = null; if (gen){ R.add('Lamp', 'Лампа — мигает: ток то в одну, то в другую сторону (AC)', /^(ламп|переменн)/, [0, 0, 0], g => {
     lamp = new THREE.Mesh(new THREE.SphereGeometry(.32, 20, 14), new THREE.MeshBasicMaterial({ color:0xffe08a, transparent:true })); lamp.position.set(3.1, 1.8, -.8); g.add(lamp);
     const base = G(new THREE.CylinderGeometry(.18, .2, .3, 12), 0x8a97ad); base.position.set(3.1, 1.42, -.8); g.add(base); }); }
@@ -104,7 +104,7 @@ function capacitor(){
   const R = rig(); R.camera.position.set(4.6, 3.2, 7.4); R.camera.lookAt(0, 0, 0);
   const cut = [1.05, Math.PI * 2 - 1.3];                         // opening toward the camera
   R.add('Aluminium can', 'Корпус — режем, а внутри рулон из слоёв', /^(корпус|режем|разрез|внутр|вскр)/, [0, 3.4, 0], g => {
-    g.add(G(new THREE.CylinderGeometry(1.12, 1.12, 2.8, 48, 1, true, ...cut), 0xaeb8c6, { metalness:.8 }));
+    g.add(G(new THREE.CylinderGeometry(1.12, 1.12, 2.8, 48, 1, true, ...cut), 0xaeb8c6, { metalness:.4 }));
     const sl = G(new THREE.CylinderGeometry(1.15, 1.15, 2.2, 48, 1, true, ...cut), 0x2e5fb8); g.add(sl); const bt = G(new THREE.CircleGeometry(1.12, 40), 0x8a97ad); bt.rotation.x = Math.PI / 2; bt.position.y = -1.4; g.add(bt); });
   const dots = (r, col, sgn) => { const f = new THREE.Group(); for (let i = 0; i < 18; i++){ const a = cut[0] + (i % 6 + .5) / 6 * cut[1], y = -.9 + Math.floor(i / 6) * .9; const d = letter(sgn, col, .32); d.position.set(Math.sin(a) * (r + .12), y, Math.cos(a) * (r + .12)); f.add(d); } return f; };
   R.add('Plate +Q', 'Обкладка + — фольга, на ней копится заряд +Q', /^(обкладк|пластин|фольг)/, [-2.5, 0, 0], g => g.add(G(new THREE.CylinderGeometry(.96, .96, 2.5, 48, 1, true, ...cut), 0xff8a7a, { metalness:.7, emissive:0x220000 })), { fx:dots(.96, '#ff7a6e', '+') });
@@ -124,7 +124,7 @@ function battery(){
   const R = rig(); R.camera.position.set(4.8, 3, 7.8); R.camera.lookAt(0, 0, 0); const cut = [1.05, Math.PI * 2 - 1.3];
   R.add('Steel can', 'Корпус батарейки — разрезаем', /^(корпус|батаре|разрез|внутр)/, [0, 3.5, 0], g => {
     g.add(G(new THREE.CylinderGeometry(1.02, 1.02, 2.6, 48, 1, true, ...cut), 0x3d8bff, { metalness:.6 }));
-    const nub = G(new THREE.CylinderGeometry(.22, .22, .2, 20), 0xd0d8e4, { metalness:.9 }); nub.position.y = 1.4; g.add(nub); const pl = letter('+', '#ffd6d0', .5); pl.position.set(0, 1.95, 0); g.add(pl); });
+    const nub = G(new THREE.CylinderGeometry(.22, .22, .2, 20), 0xd0d8e4, { metalness:.4 }); nub.position.y = 1.4; g.add(nub); const pl = letter('+', '#ffd6d0', .5); pl.position.set(0, 1.95, 0); g.add(pl); });
   R.add('Cathode (+)', 'Катод — сюда приходят электроны из цепи', /^(катод|плюс)/, [-2.5, 0, 0], g => { const m = G(arcBand(.62, .96, Math.PI / 2 - cut[0] - cut[1] + Math.PI * 2, Math.PI / 2 - cut[0], 2.4), 0x4a4f57, { metalness:.1 }); m.rotation.x = Math.PI / 2; g.add(m); });
   const rl = letter('r', '#ffc94a', .55); rl.position.set(0, 1.6, .7);
   R.add('Separator + electrolyte', 'Электролит — ионы ползут через него. Это и есть внутреннее сопротивление r', /^(сепарат|электролит|внутренн|сопротивл|теря)/, [0, 0, 0], g => g.add(G(new THREE.CylinderGeometry(.6, .6, 2.4, 40, 1, true, ...cut), 0xeaeaea, { opacity:.7, transparent:true })), { fx:rl });
@@ -142,7 +142,7 @@ function battery(){
 function wire(){
   const R = rig(); R.camera.position.set(3.4, 2.6, 6.4); R.camera.lookAt(0, 0, 0); const cut = [1.15, Math.PI * 2 - 1.5], L = 6.4;
   R.add('Insulation', 'Изоляция — снимаем пластик, внутри медная жила', /^(изоляц|пластик|снима|оболочк)/, [0, 2.6, 0], g => g.add(alongX(G(new THREE.CylinderGeometry(.82, .82, L, 48, 1, true, ...cut), 0xd8453a, { metalness:.05 }))));
-  R.add('Copper core', 'Медная жила — полна свободных электронов', /^(провод|мед|жил|металл)/, [0, 0, 0], g => g.add(alongX(G(new THREE.CylinderGeometry(.66, .66, L, 48, 1, true, ...cut), 0xe0793f, { opacity:.35, transparent:true, metalness:.8 }))));
+  R.add('Copper core', 'Медная жила — полна свободных электронов', /^(провод|мед|жил|металл)/, [0, 0, 0], g => g.add(alongX(G(new THREE.CylinderGeometry(.66, .66, L, 48, 1, true, ...cut), 0xe0793f, { opacity:.35, transparent:true, metalness:.4 }))));
   const ions = new THREE.InstancedMesh(new THREE.SphereGeometry(.075, 10, 8), M(0xffa25a, { emissive:0x331400 }), 140), ip = [];
   for (let x = -2.9; x <= 2.9; x += .45) for (let y = -.45; y <= .46; y += .3) for (let z = -.45; z <= .46; z += .3) if (y * y + z * z < .3 && ip.length < 140) ip.push(V(x, y, z)); ions.count = ip.length;
   R.add('Lattice ions', 'Ионы решётки — дрожат, электроны в них врезаются. Это сопротивление R', /^(ион|решётк|решетк|столкн|сопротивл|врез)/, [0, 0, 0], g => g.add(ions));
@@ -174,5 +174,110 @@ function transformer(){
   let s = 0; return driver(R, (t, dt) => { s += dt * .25; fl.forEach((f, i) => { const p = path.getPointAt((s + i / fl.length) % 1); f.position.set(p.x, p.y, plates[7].position.z + .2); }); /* flux on the front plate, always visible */ });
 }
 
-export const TEARDOWNS = { motor:() => motor(false), generator:() => motor(true), capacitor, battery, wire, transformer };
+
+/* ---------------- gold-leaf electroscope (charge is transferred, leaves repel) ---------------- */
+function electroscope(){
+  const R = rig(); R.camera.position.set(4.4, 2.6, 7.6); R.camera.lookAt(0, .4, 0); let spread = 0; const lv = [];
+  R.add('Charged rod', 'Натёртая палочка — касаемся шара и переносим заряд (он не создаётся, а переходит)', /^(палочк|натер|натёр|касан|перен|перешл)/, [-2.4, .6, 0], g => {
+    const r = G(new THREE.CylinderGeometry(.09, .09, 2.4, 12), 0xff8a7a); r.rotation.z = 1.1; r.position.set(-1.25, 2.7, 0); g.add(r);
+    for (let i = 0; i < 4; i++){ const l = letter('+', '#ff7a6e', .3); l.position.set(-.55 - i * .45, 3.05 - i * .21, .2); g.add(l); } });
+  R.add('Metal ball', 'Металлический шар — сюда приходит заряд', /^(шар|шарик)/, [0, 2.2, 0], g => { const b = G(new THREE.SphereGeometry(.32, 24, 16), 0xe6ecf4, { metalness:.25 }); b.position.y = 2.25; g.add(b); });
+  R.add('Metal rod', 'Стержень — проводник: заряд растекается вниз до листочков', /^(стерж|проводн|растек)/, [0, 1.5, 0], g => { const r = G(new THREE.CylinderGeometry(.06, .06, 2.4, 10), 0xc8d2de, { metalness:.4 }); r.position.y = .85; g.add(r); });
+  const fx = new THREE.Group(); [-1, 1].forEach(sd => { const l = letter('+', '#ff7a6e', .3); l.position.set(sd * .5, -.55, .25); fx.add(l); fx.add(arrow(V(sd, 0, 0), .55, 0xff3d7f, V(sd * .55, -.25, .25))); });
+  R.add('Gold leaves', 'Листочки получили одинаковый заряд и отталкиваются по Кулону — расходятся', /^(листоч|золот|расход|отталк)/, [0, 1.5, 0], g => {
+    [-1, 1].forEach(sd => { const h = new THREE.Group(); h.position.y = -.3; const lf = G(new THREE.PlaneGeometry(.22, 1), 0xffc94a, { metalness:.4, emissive:0x221800 }); lf.position.y = -.5; h.add(lf); h.userData.sd = sd; g.add(h); lv.push(h); }); }, { fx });
+  R.add('Cork insulator', 'Пробка-изолятор — заряд не утекает в банку', /^(пробк|изолят)/, [0, .9, 0], g => { const c = G(new THREE.CylinderGeometry(.34, .3, .3, 20), 0x8a5a3a, { metalness:0 }); c.position.y = 1.15; g.add(c); });
+  R.add('Glass jar', 'Стеклянная банка — защищает листочки от воздуха', /^(банк|стекл)/, [0, 0, 0], g => g.add(G(new THREE.CylinderGeometry(1.05, 1.05, 2.4, 40, 1, true, 1.05, Math.PI * 2 - 1.3), 0x9ad0ff, { opacity:.45, transparent:true, metalness:.1 })));
+  return driver(R, (t, dt, st) => { const want = st.k > .1 ? .45 : 0; spread += (want - spread) * Math.min(1, dt * 3); lv.forEach(h => h.rotation.z = h.userData.sd * spread); });
+}
+
+/* ---------------- Van de Graaff: the belt carries charge up, it all sits on the OUTSIDE of the dome ---------------- */
+function vandegraaff(){
+  const R = rig(); R.camera.position.set(4.6, 2.4, 8.2); R.camera.lookAt(0, .6, 0); const bp = [];
+  const surf = new THREE.Group(); for (let i = 0; i < 16; i++){ const a = i / 16 * Math.PI * 2, b = .5 + (i % 3) * .35, l = letter('+', '#ff7a6e', .28); l.position.set(Math.cos(a) * Math.sin(b) * 1.25, 2.1 + Math.cos(b) * 1.25, Math.sin(a) * Math.sin(b) * 1.25); surf.add(l); }
+  const e0 = letter('E=0', '#7fdcff', .5); e0.scale.set(.9, .45, 1); e0.position.set(0, 2.1, 0); surf.add(e0);
+  R.add('Metal dome', 'Купол — проводник: весь заряд сидит СНАРУЖИ, внутри поле E = 0', /^(купол|сфер|проводн|снаруж|поверхн|внутр)/, [0, 2.2, 0], g => { const d = G(new THREE.SphereGeometry(1.15, 40, 24, .6, Math.PI * 2 - 1.2), 0xe6ecf4, { metalness:.25 }); d.position.y = 2.1; g.add(d); }, { fx:surf });
+  const path = new THREE.CatmullRomCurve3([V(.22, -1.3, 0), V(.22, 1.9, 0), V(0, 2.15, 0), V(-.22, 1.9, 0), V(-.22, -1.3, 0), V(0, -1.55, 0)], true);
+  R.add('Rubber belt', 'Резиновая лента — моторчик крутит её и она везёт заряд наверх', /^(лент|резин|вез)/, [0, 0, 0], g => {
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(path, 80, .06, 6, true), M(0x2b2b2e, { metalness:0 })));
+    [-1.42, 2.02].forEach(y => { const r = G(new THREE.CylinderGeometry(.25, .25, .4, 20), 0x8a97ad); r.rotation.x = Math.PI / 2; r.position.y = y; g.add(r); });
+    for (let i = 0; i < 8; i++){ const l = letter('+', '#ff7a6e', .24); g.add(l); bp.push(l); } });
+  R.add('Combs', 'Гребёнки — внизу сажают заряд на ленту, вверху снимают его на купол', /^(гребён|гребен|щётк|щетк|снима)/, [1.6, 0, 0], g => { [-1.42, 1.95].forEach(y => { for (let i = 0; i < 5; i++){ const tth = G(new THREE.ConeGeometry(.03, .25, 6), 0xffc94a, { metalness:.4 }); tth.rotation.z = Math.PI / 2; tth.position.set(.45, y + (i - 2) * .07, (i - 2) * .06); g.add(tth); } }); });
+  R.add('Insulating column', 'Колонна-изолятор — заряд не стекает вниз в землю', /^(колонн|изолят|земл)/, [-2, 0, 0], g => g.add(G(new THREE.CylinderGeometry(.5, .5, 3, 28, 1, true, 1, Math.PI * 2 - 1.6), 0x3a4660, { metalness:.1 })));
+  R.add('Motor base', 'Основание с мотором — крутит нижний ролик', /^(мотор|основан)/, [0, -.8, 0], g => { const b = G(new THREE.BoxGeometry(1.8, .5, 1.4), 0x262f42); b.position.y = -1.9; g.add(b); });
+  let s = 0; return driver(R, (t, dt) => { s += dt * .18; bp.forEach((l, i) => { const u = (s + i / bp.length) % 1; l.position.copy(path.getPointAt(u * .5)); l.position.z = .12; }); });
+}
+
+/* ---------------- electron gun (CRT): heated cathode → anode at ΔV → K = eΔV ---------------- */
+function electrongun(){
+  const R = rig(); R.camera.position.set(2.5, 2.8, 7.6); R.camera.lookAt(0, 0, 0); const els = [];
+  R.add('Glass tube (vacuum)', 'Стеклянная трубка, внутри вакуум — электронам ничего не мешает', /^(трубк|вакуум|стекл)/, [0, 2.4, 0], g => {
+    g.add(alongX(G(new THREE.CylinderGeometry(.55, .55, 3, 32, 1, true, 1.1, Math.PI * 2 - 1.4), 0x9ad0ff, { opacity:.45, transparent:true })));
+    const f = alongX(G(new THREE.CylinderGeometry(1.3, .55, 1.6, 36, 1, true, 1.1, Math.PI * 2 - 1.4), 0x9ad0ff, { opacity:.45, transparent:true })); f.rotation.z = -Math.PI / 2; f.position.x = 2.3; g.add(f); g.children[0].position.x = .2; });
+  R.add('Hot cathode (−)', 'Катод нагрет — из него вылетают электроны почти без скорости', /^(катод|нагре|нит|вылет)/, [-1.2, 0, 0], g => { const c = alongX(G(new THREE.CylinderGeometry(.16, .16, .5, 16), 0xff8a3d, { emissive:0x662200 })); c.position.x = -1.3; g.add(c); });
+  const dv = letter('ΔV', '#3fd68a', .55); dv.scale.set(.8, .55, 1); dv.position.set(-.85, .95, 0);
+  R.add('Anode (+)', 'Анод под напряжением ΔV — поле разгоняет электрон: K = eΔV', /^(анод|разност|напряж|вольт|разгон)/, [0, 0, 1.6], g => { const a = alongX(G(new THREE.CylinderGeometry(.42, .42, .06, 28), 0x3fd68a, { metalness:.7 })); a.position.x = -.4; g.add(a); }, { fx:dv });
+  R.add('Electron beam', 'Пучок электронов — скорость v = √(2eΔV/m)', /^(электрон|пучок|скорост|энерги)/, [0, 0, 0], g => { for (let i = 0; i < 14; i++){ const e = new THREE.Mesh(new THREE.SphereGeometry(.06, 8, 6), new THREE.MeshBasicMaterial({ color:0x4cc3ff })); g.add(e); els.push(e); } });
+  R.add('Deflecting plates', 'Отклоняющие пластины — поле E поворачивает пучок вверх-вниз', /^(отклон|пластин)/, [0, 0, -1.6], g => { [.3, -.3].forEach(y => { const p = G(new THREE.BoxGeometry(.8, .04, .5), y > 0 ? 0xff5a4e : 0x3d8bff, { metalness:.6 }); p.position.set(.6, y, 0); g.add(p); }); });
+  let spot; R.add('Phosphor screen', 'Экран — электрон бьёт в люминофор, загорается точка', /^(экран|точк|люмин)/, [1.4, 0, 0], g => { const sc = alongX(G(new THREE.CircleGeometry(1.28, 40), 0x1d3a2a, { emissive:0x0a1a10 })); sc.rotation.y = -Math.PI / 2; sc.rotation.z = 0; sc.position.x = 3.1; g.add(sc);
+    spot = new THREE.Mesh(new THREE.CircleGeometry(.12, 20), new THREE.MeshBasicMaterial({ color:0xb7ffcf })); spot.rotation.y = -Math.PI / 2; spot.position.x = 3.08; g.add(spot); });
+  return driver(R, (t, dt) => { els.forEach((e, i) => { const u = (t * .45 + i / els.length) % 1; const x = u < .25 ? -1.05 + (u / .25) ** 2 * .65 : -.4 + (u - .25) / .75 * 3.45; const y = x > .2 ? Math.sin(t * 1.3) * .16 * (x - .2) : 0; e.position.set(x, y, 0); }); spot.position.y = Math.sin(t * 1.3) * .16 * 2.85; });
+}
+
+/* ---------------- mass spectrometer: source → accelerator → velocity selector → semicircle in B → detector ---------------- */
+function massspec(){
+  const R = rig(); R.camera.position.set(0, 7.2, 6.4); R.camera.lookAt(0, 0, 0);
+  const arc = [], ion = new THREE.Mesh(new THREE.SphereGeometry(.1, 10, 8), new THREE.MeshBasicMaterial({ color:0xff5a4e }));
+  for (let i = 0; i <= 40; i++){ const a = -Math.PI / 2 + i / 40 * Math.PI; arc.push(V(Math.cos(a) * 1.3, .15, -.3 + Math.sin(a) * 1.3)); }   // from (0,-1.6) round to (0,1.0)
+  R.add('Ion source', 'Источник ионов — делает заряженные частицы', /^(источн|ион)/, [0, 1.4, 0], g => { const b = G(new THREE.BoxGeometry(.7, .6, .7), 0x5a6680); b.position.set(-3.6, .15, -1.6); g.add(b); });
+  R.add('Accelerating plates', 'Разгоняющие пластины — разность потенциалов даёт скорость', /^(разгон|разност|напряж)/, [0, 2, 0], g => { [-2.9, -2.6].forEach((x, j) => { const p = G(new THREE.BoxGeometry(.06, .7, .9), j ? 0x3d8bff : 0xff5a4e); p.position.set(x, .15, -1.6); g.add(p); }); });
+  R.add('Velocity selector', 'Селектор скоростей — E и B скрещены, прямо пролетают только ионы с v = E/B', /^(селект|скрещ|прям|пролет)/, [0, 2.6, 0], g => { [-1.25, -1.95].forEach((z, j) => { const p = G(new THREE.BoxGeometry(1.6, .5, .06), j ? 0x3d8bff : 0xff5a4e); p.position.set(-1.4, .15, z); g.add(p); });
+    const bl = letter('B⊙', '#7fdcff', .5); bl.scale.set(.8, .5, 1); bl.position.set(-1.4, .9, -1.6); g.add(bl); });
+  R.add('Magnet chamber', 'Камера с полем B — сила Лоренца ведёт ион по кругу радиуса r = mv/qB', /^(камер|круг|радиус|магнит|лоренц)/, [0, -.9, 0], g => { const sh = new THREE.Shape(); sh.absarc(0, 0, 1.75, -Math.PI / 2, Math.PI / 2, false); sh.closePath();
+    const m = G(new THREE.ExtrudeGeometry(sh, { depth:.1, bevelEnabled:false, curveSegments:32 }), 0x2e5fb8, { metalness:.3 }); m.rotation.x = -Math.PI / 2; m.position.set(0, -.15, -.3); g.add(m); const bl = letter('B⊙', '#7fdcff', .55); bl.scale.set(.85, .55, 1); bl.position.set(1, .4, -.3); g.add(bl); });
+  R.add('Detector', 'Детектор — по месту удара (2r) узнают массу иона', /^(детект|масс|удар)/, [0, 1, 0], g => { const d = G(new THREE.BoxGeometry(.18, .4, 1.4), 0xffc94a, { emissive:0x221800 }); d.position.set(-.15, .15, .65); g.add(d); }); R.root.add(ion);
+  return driver(R, (t) => { const u = (t * .3) % 1; if (u < .45) ion.position.set(-3.6 + u / .45 * 3.6, .15, -1.6); else { const p = arc[Math.min(40, Math.floor((u - .45) / .55 * 40))]; ion.position.copy(p); } });
+}
+
+/* ---------------- solenoid: winding off the former, uniform field inside, weak outside ---------------- */
+function solenoid(){
+  const R = rig(); R.camera.position.set(3, 3, 7.6); R.camera.lookAt(0, 0, 0); const ar = [];
+  R.add('Copper winding', 'Обмотка — N витков на длине L. В формулу идёт n = N/L, витки НА МЕТР', /^(виток|витк|обмотк|метр|соленоид)/, [0, 2.2, 0], g => { const h = new THREE.Mesh(helix(.7, 3.6, 22, .05), M(0xe0793f, { emissive:0x331100 })); h.rotation.z = Math.PI / 2; g.add(h); });
+  R.add('Plastic former', 'Каркас — просто держит витки, на поле не влияет', /^(каркас)/, [0, -1.4, 0], g => g.add(alongX(G(new THREE.CylinderGeometry(.62, .62, 3.8, 32, 1, true), 0x3a4660, { metalness:.1 }))));
+  R.add('Field inside: B = μ₀nI', 'Внутри поле однородное — все линии параллельны и одинаково густые', /^(однород|внутр|пол[еяю]$|параллел)/, [0, 0, 0], g => { [-.35, 0, .35].forEach(y => [-.35, .35].forEach(z => { const a = arrow(V(1, 0, 0), 3.2, 0x4cc3ff, V(-1.6, y, z)); g.add(a); ar.push(a); })); });
+  R.add('Weak field outside', 'Снаружи поле слабое — почти ноль, линии расходятся', /^(снаруж|слаб|ноль)/, [0, 0, 0], g => { [1, -1].forEach(sd => { const c = new THREE.CatmullRomCurve3([V(1.9, 0, 0), V(2.4, sd * 1.6, 0), V(0, sd * 2.1, 0), V(-2.4, sd * 1.6, 0), V(-1.9, 0, 0)]); g.add(new THREE.Mesh(new THREE.TubeGeometry(c, 40, .025, 6), new THREE.MeshBasicMaterial({ color:0x4c7fa8 }))); }); });
+  R.add('Battery', 'Батарея гонит ток I — больше ток, сильнее поле', /^(батаре|ток)/, [0, -1, 1.2], g => { const b = G(new THREE.BoxGeometry(.9, .45, .45), 0x3d8bff); b.position.set(0, -1.6, .9); g.add(b);
+    [-1, 1].forEach(sd => { const w = new THREE.Mesh(polyTube([V(sd * 1.8, -.7, 0), V(sd * 1.8, -1.6, .9), V(sd * .45, -1.6, .9)], .03, false), M(sd > 0 ? 0xff5a4e : 0x2b2b2e)); g.add(w); }); });
+  return driver(R, (t, dt, st) => { const k = .85 + .15 * Math.sin(t * 3); ar.forEach(a => a.setLength(3.2 * k, .3, .18)); });
+}
+
+/* ---------------- inductor in an RL circuit: current grows slowly, a spark when the switch opens ---------------- */
+function inductor(){
+  const R = rig(); R.camera.position.set(3.4, 3.4, 7.8); R.camera.lookAt(0, 0, 0); let bulb, spark;
+  R.add('Casing', 'Корпус катушки — снимаем', /^(корпус|снима)/, [0, 2.4, 0], g => g.add(G(new THREE.CylinderGeometry(.95, .95, 2.2, 36, 1, true, 1.1, Math.PI * 2 - 1.4), 0x3a4660)));
+  R.add('Copper winding', 'Обмотка — ток меняется, меняется её поток → ЭДС мешает изменению. L ∝ N²', /^(виток|витк|обмотк|катушк|мешает|эдс)/, [0, 0, 1.6], g => g.add(new THREE.Mesh(helix(.72, 1.9, 14, .06), M(0xe0793f, { emissive:0x331100 }))));
+  R.add('Ferrite core', 'Сердечник — усиливает поток, L растёт в сотни раз', /^(сердечник|феррит|желез)/, [0, -1.4, 0], g => g.add(G(new THREE.CylinderGeometry(.45, .45, 2.4, 24), 0x4a4f57, { metalness:.2 })));
+  R.add('Switch', 'Ключ — разомкнули резко: L·dI/dt огромное, проскакивает искра', /^(ключ|разомк|замык|искр|резк)/, [0, 0, 0], g => { const b = G(new THREE.BoxGeometry(.6, .1, .3), 0x262f42); b.position.set(-2.4, -1.4, 0); g.add(b);
+    spark = new THREE.Mesh(new THREE.SphereGeometry(.14, 10, 8), new THREE.MeshBasicMaterial({ color:0xfff1a8, transparent:true })); spark.position.set(-2.4, -1.2, 0); g.add(spark); });
+  R.add('Bulb', 'Лампа разгорается плавно — ток растёт по экспоненте, τ = L/R', /^(ламп|плавн|экспонент|тау)/, [0, 0, 0], g => { bulb = new THREE.Mesh(new THREE.SphereGeometry(.3, 18, 12), new THREE.MeshBasicMaterial({ color:0xffe08a })); bulb.position.set(2.4, 1.2, 0); g.add(bulb);
+    g.add(new THREE.Mesh(polyTube([V(.75, .9, 0), V(2.4, .9, 0), V(2.4, 1.2, 0)], .03, false), M(0xe0793f))); g.add(new THREE.Mesh(polyTube([V(-.75, -.9, 0), V(-2.4, -.9, 0), V(-2.4, -1.4, 0)], .03, false), M(0xe0793f))); });
+  return driver(R, (t) => { const c = t % 5, I = c < 3.5 ? 1 - Math.exp(-c / .8) : 0; bulb.material.color.setHSL(.12, 1, .18 + .55 * I); spark.material.opacity = c > 3.5 && c < 3.75 ? 1 : 0; spark.scale.setScalar(1 + Math.random() * .6); });
+}
+
+/* ---------------- dipole antenna: LC oscillator drives the rods, E and B waves run away at c ---------------- */
+function antenna(){
+  const R = rig(); R.camera.position.set(3.2, 2.6, 8.4); R.camera.lookAt(1, .3, 0); const eA = [], bA = [];
+  R.add('Transmitter case', 'Корпус передатчика — открываем', /^(корпус|передат|открыв)/, [0, 1.6, 0], g => { const b = G(new THREE.BoxGeometry(1.6, .14, 1.2), 0x3a4660); b.position.set(-2.6, -.6, 0); g.add(b); });
+  R.add('LC oscillator', 'LC-контур — заряд качается туда-сюда с частотой f', /^(контур|колеб|частот|кача)/, [0, 0, 0], g => { const base = G(new THREE.BoxGeometry(1.6, .5, 1.2), 0x262f42); base.position.set(-2.6, -1, 0); g.add(base);
+    [.15, -.15].forEach((x, j) => { const p = G(new THREE.BoxGeometry(.04, .4, .4), j ? 0x3d8bff : 0xff5a4e); p.position.set(-3 + x, -.55, 0); g.add(p); }); const h = new THREE.Mesh(helix(.14, .4, 6, .025), M(0xe0793f)); h.position.set(-2.2, -.55, 0); g.add(h); });
+  R.add('Dipole rods', 'Антенна-диполь — заряды бегают вверх-вниз и излучают волну', /^(антенн|диполь|излуч)/, [0, 0, 0], g => { [1, -1].forEach(sd => { const r = G(new THREE.CylinderGeometry(.05, .05, 1.4, 10), 0xd0d8e4, { metalness:.4 }); r.position.set(-1.2, sd * .8, 0); g.add(r); });
+    g.add(new THREE.Mesh(polyTube([V(-1.8, -.8, 0), V(-1.2, -.8, 0), V(-1.2, -.1, 0)], .025, false), M(0xe0793f))); });
+  R.add('Electric field E', 'Поле E — колеблется вверх-вниз', /^(электрическ|пол[еяю]$|e$)/, [0, 0, 0], g => { for (let i = 0; i < 16; i++){ const a = arrow(V(0, 1, 0), .5, 0xff5a4e, V(-.8 + i * .3, 0, 0)); g.add(a); eA.push(a); } });
+  R.add('Magnetic field B', 'Поле B — поперёк E и поперёк движения. E = cB, волна летит со скоростью света', /^(магнитн|перпенд|попер|свет)/, [0, 0, 0], g => { for (let i = 0; i < 16; i++){ const a = arrow(V(0, 0, 1), .5, 0x4cc3ff, V(-.8 + i * .3, 0, 0)); g.add(a); bA.push(a); } });
+  const set = (a, v, dir) => { const L = Math.max(.02, Math.abs(v)); a.setDirection(v >= 0 ? dir : dir.clone().negate()); a.setLength(L, Math.min(.18, L * .4), Math.min(.1, L * .3)); };
+  const up = V(0, 1, 0), fw = V(0, 0, 1);
+  return driver(R, (t) => { eA.forEach((a, i) => set(a, Math.sin(i * .55 - t * 4) * .9, up)); bA.forEach((a, i) => set(a, Math.sin(i * .55 - t * 4) * .7, fw)); });
+}
+
+export const TEARDOWNS = { motor:() => motor(false), generator:() => motor(true), capacitor, battery, wire, transformer, electroscope, vandegraaff, electrongun, massspec, solenoid, inductor, antenna };
 export function buildTeardown(kind){ return (TEARDOWNS[kind] || TEARDOWNS.motor)(); }

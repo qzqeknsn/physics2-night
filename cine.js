@@ -8,9 +8,9 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { SCENES } from './scenes.js?v=1798250000';
-import { buildTaskScene, buildSpec } from './tscene.js?v=1798250000';
-import { buildTeardown } from './teardown.js?v=1798250000';
+import { SCENES } from './scenes.js?v=1798270000';
+import { buildTaskScene, buildSpec } from './tscene.js?v=1798270000';
+import { buildTeardown } from './teardown.js?v=1798270000';
 
 const FILMS = () => window.FILMS || [];
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
@@ -23,10 +23,10 @@ function colorTex(f){ let o = '', i = 0; const n = f.length, grp = j => { if (f[
     if (c === '\\'){ let j = i + 1; while (j < n && /[a-zA-Z]/.test(f[j])) j++; if (j === i + 1) j++; const cmd = f.slice(i + 1, j); o += f.slice(i, j); i = j;
       if (/^(text|mathrm|operatorname|textbf|mathbf)$/.test(cmd)){ const e = grp(i); o += f.slice(i, e); i = e; } continue; }
     if (c === '_' || c === '^'){ const e = grp(i + 1); o += f.slice(i, e); i = e; continue; }
-    if (SYMC[c] && !/[a-zA-Z]/.test(f[i - 1] || '') && !/[a-zA-Z]/.test(f[i + 1] || '')){ o += `\\textcolor{${SYMC[c]}}{${c}}`; i++; continue; }
+    if (SYMC[c] && !/[a-zA-Z]/.test(f[i - 1] || '') && !/[a-zA-Z]/.test(f[i + 1] || '')){ o += `{\\textcolor{${SYMC[c]}}{${c}}}`; i++; continue; /* braces: vec needs one argument */ }
     o += c; i++; }
   return o; }
-const texC = (f, big) => tex(colorTex(f), big);
+const texC = (f, big) => { const h = tex(colorTex(f), big); return h.includes('katex-error') ? tex(f, big) : h; }; /* never show raw TeX on screen */
 const tex = (f, big) => { try { return window.katex ? katex.renderToString(f, { displayMode:!!big, throwOnError:false }) : esc(f); } catch(e) { return esc(f); } };
 
 /* ======================= SOUND: synth SFX + music bed ======================= */
@@ -547,7 +547,7 @@ function enterBeat(i){ if (P) P.prevFOn = !!(P.fired && P.fired.f) && P.cur >= 0
     const stepTxt = ci >= 0 ? (Array.isArray(b.cap) ? b.cap[1] : b.cap) || (b.play ? 'ПОКРУТИ' : b.ask ? 'ВОПРОС' : '') : '';
     const st = q('.step'); if (stepTxt){ st.innerHTML = `<b>${ci + 1}</b><span>${esc(stepTxt)}</span>`; st.className = 'step'; void st.offsetWidth; st.className = 'step on'; } else st.className = 'step'; }
   const trap = Array.isArray(b.cap) && b.cap[0] === 'EXAM TRAP';
-  P.stampTxt = trap ? '⚠ ЛОВУШКА' : b.ch === 'НА ЭКЗАМЕНЕ' ? 'ЭТО БУДЕТ В БИЛЕТЕ' : b.play ? 'ТВОЯ ОЧЕРЕДЬ' : b.ask ? 'ПРОВЕРЬ СЕБЯ' : b.recap ? 'ЗАПОМНИ' : b.fPos === 'center' ? 'ГЛАВНАЯ ФОРМУЛА' : (b.card && /^ЗАДАЧА/.test(b.card.k) && !/^ЗАДАЧА/.test(prev?.card?.k || '')) ? 'ЗАДАЧА ИЗ БИЛЕТА' : '';
+  P.stampTxt = trap ? '⚠ ЛОВУШКА' : b.ch === 'НА ЭКЗАМЕНЕ' ? 'ЭТО БУДЕТ В БИЛЕТЕ' : b.play ? 'ТВОЯ ОЧЕРЕДЬ' : b.ask ? 'ПРОВЕРЬ СЕБЯ' : b.recap ? 'ЗАПОМНИ' : b.fPos === 'center' && !(b.shot && b.shot[0] === 'tear') ? 'ГЛАВНАЯ ФОРМУЛА' : (b.card && /^ЗАДАЧА/.test(b.card.k) && !/^ЗАДАЧА/.test(prev?.card?.k || '')) ? 'ЗАДАЧА ИЗ БИЛЕТА' : '';
   P.stampCls = trap ? 'red' : b.ask || b.play ? 'blue' : '';
   q('.stamp').className = 'stamp'; q('.hookbig').className = 'hookbig';
   P.energy = trap || b.fPos === 'center' || b.ch ? 2 : 1;

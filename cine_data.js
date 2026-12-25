@@ -577,5 +577,5 @@ window.mapVO = function(film, vo, dur){
 })();
 
 // Teardown shots (exploded view of a real device) on the beats that talk about it
-(function(){ const T = { e4:[[1,'capacitor']], e5:[[2,'wire']], e6:[[1,'battery']], m2:[[4,'motor']], m4:[[6,'generator']], m6:[[7,'transformer']] };
+(function(){ const T = { e1:[[3,'electroscope']], e2:[[8,'vandegraaff']], e3:[[5,'electrongun']], e4:[[1,'capacitor']], e5:[[2,'wire']], e6:[[1,'battery']], m1:[[6,'massspec']], m2:[[4,'motor']], m3:[[7,'solenoid']], m4:[[6,'generator']], m5:[[1,'inductor']], m6:[[7,'transformer']], m7:[[3,'antenna']] };
   (window.FILMS || []).forEach(f => (T[f.id] || []).forEach(([i, k]) => { const b = f.beats[i]; if (b && !b.ch && b.t !== 'title'){ b.shot = ['tear', k]; delete b.cam; } })); })();
