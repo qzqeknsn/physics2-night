@@ -6,7 +6,7 @@
 <title>Physics 2 — ночной забег</title>
 <meta name="claude:search" content="Игровой тренажёр к финальному экзамену по Physics 2 (электричество и магнетизм): карта уровней на 3D-плате, уроки с интерактивными three.js-моделями, карточки, задачи с пошаговыми подсказками и генератор экзаменационных билетов. Похоже на учебную игру с прокачкой, флэш-карты и пробный экзамен.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--bg:#0b1318;--panel:#13212a;--panel2:#1a2c37;--line:#25404d;--ink:#eef3f6;--mute:#9db0bc;--cu:#e0793f;--blue:#4cc3ff;--pink:#ff3d7f;--gold:#ffc94a;--ok:#7be0a0}
 *{box-sizing:border-box;min-width:0}
@@ -244,17 +244,28 @@ details.th.recall li{filter:blur(6px);cursor:pointer;user-select:none}details.th
 .rate3{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}.rate3 button{border-radius:0;background:transparent;min-height:40px;font-size:14px}
 .rate3 button.on{background:var(--cu);color:#1a0d05;font-weight:700}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.filmb{margin-left:10px;padding:6px 12px;border-radius:10px;border:1px solid #ffc94a;background:linear-gradient(90deg,#ffc94a,#ff9a3d);color:#111;font:700 13px Rubik;cursor:pointer;vertical-align:middle}
+.chead h2{margin:18px 0 6px}.chead p{color:#9fb3c2;max-width:820px;line-height:1.5}
+.cgal{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;margin:18px 0 40px}
+.cfilm{position:relative;text-align:left;padding:18px 16px 14px;border-radius:18px;border:1px solid #25404d;background:radial-gradient(circle at 85% 10%,rgba(255,122,61,.25),transparent 55%),#0b161d;color:#eef3f6;cursor:pointer;overflow:hidden;transition:transform .2s,border-color .2s;font-family:Rubik}
+.cfilm.M{background:radial-gradient(circle at 85% 10%,rgba(76,195,255,.25),transparent 55%),#0b161d}
+.cfilm:hover{transform:translateY(-3px);border-color:#ffc94a}
+.cfilm .n{font:800 46px/1 Unbounded,Rubik;color:rgba(255,255,255,.12);position:absolute;right:12px;top:8px}
+.cfilm b{display:block;font:700 18px/1.2 Unbounded,Rubik;margin-bottom:4px;max-width:85%}.cfilm small{display:block;color:#9fd8ff;font-size:12px}
+.cfilm em{display:block;font-style:normal;margin:10px 0;color:#fff;font-size:14px;line-height:1.35}.cfilm i{font-style:normal;color:#9fb3c2;font-size:12px}
+.cfilm::after{content:'▶';position:absolute;right:14px;bottom:12px;width:34px;height:34px;border-radius:50%;background:#ffc94a;color:#111;display:flex;align-items:center;justify-content:center;font-size:14px}
 </style>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
 <body>
 <header class="top"><div class="wrap bar">
   <div class="brand" id="home">Physics 2 · <span>ночной забег</span></div>
   <nav id="nav">
     <button data-v="map" class="on">Карта</button>
+    <button data-v="cinema">🎬 Кино</button>
     <button data-v="boss">Босс: билеты</button>
     <button data-v="theory">33 темы эссе</button>
     <button data-v="formulas">Формулы + словарь</button>
@@ -294,6 +305,7 @@ details.th.recall li{filter:blur(6px);cursor:pointer;user-select:none}details.th
   <div id="lbody"></div>
 </div></section>
 
+<section class="view" id="v-cinema"><div class="wrap" id="cinema"></div></section>
 <section class="view" id="v-boss"><div class="wrap" id="boss"></div></section>
 <section class="view" id="v-theory"><div class="wrap">
   <div class="lhead"><div><h2>33 темы теории</h2><p>Каждый билет — 2 случайные темы из этого списка, по 10 баллов. Пиши на английском по пунктам плана. Отмечай выученные.</p></div></div>
@@ -313,12 +325,13 @@ details.th.recall li{filter:blur(6px);cursor:pointer;user-select:none}details.th
  <div class="row" id="tctl" style="position:relative"></div></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="data.js?v=1798161000"></script>
-<script src="simple.js?v=1798161000"></script>
-<script src="en.js?v=1798161000"></script>
-<script src="tasks2.js?v=1798161000"></script>
-<script src="mcq_ru.js?v=1798161000"></script>
-<script src="solutions.js?v=1798161000"></script>
-<script type="module" src="app.js?v=1798161000"></script>
+<script src="data.js?v=1798175000"></script>
+<script src="simple.js?v=1798175000"></script>
+<script src="en.js?v=1798175000"></script>
+<script src="tasks2.js?v=1798175000"></script>
+<script src="mcq_ru.js?v=1798175000"></script>
+<script src="solutions.js?v=1798175000"></script>
+<script src="cine_data.js?v=1798175000"></script>
+<script type="module" src="app.js?v=1798175000"></script>
 </body>
 </html>

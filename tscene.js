@@ -504,3 +504,6 @@ export function buildTaskScene(id){
   const sp = TASK3D[id]; if (!sp || !T[sp[0]]) return null;
   const r = T[sp[0]](sp[1]); return { scene:r.scene, camera:r.camera, controls:[], update:(t, dt) => r.update(t, dt), info:() => '', kind:sp[0] };
 }
+/* films: build any scene type with a custom spec (labels without task numbers) */
+export function buildSpec(kind, spec){ if (!T[kind]) return null; const r = T[kind](spec || {}); return { scene:r.scene, camera:r.camera, update:(t, dt) => r.update(t, dt), kind }; }
+export { el, ser, par, C as COL };

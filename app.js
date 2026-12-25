@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { SCENES, makeMap, fmt } from './scenes.js?v=1798161000';
-import { buildTaskScene, TIP3D } from './tscene.js?v=1798161000';
+import { SCENES, makeMap, fmt } from './scenes.js?v=1798175000';
+import { buildTaskScene, TIP3D } from './tscene.js?v=1798175000';
+import { openFilm, galleryHTML } from './cine.js?v=1798175000';
 {
 const L = window.LEVELS, MCQ = window.MCQ, TH = window.THEORY;
 const $ = id => document.getElementById(id);
@@ -49,7 +50,12 @@ function burst(ev){ const x = ev.clientX || innerWidth/2, y = ev.clientY || inne
 let view = 'map';
 function show(v){ if (TEACH.on) stopT(true); view = v; document.querySelectorAll('section.view').forEach(s => s.classList.toggle('on', s.id === 'v-'+v));
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); scrollTo(0,0);
-  if (v === 'boss') bossHome(); if (v === 'theory') drawTheory(); if (v === 'formulas') drawFormulas(); }
+  if (v === 'cinema') drawCinema(); if (v === 'boss') bossHome(); if (v === 'theory') drawTheory(); if (v === 'formulas') drawFormulas(); }
+/* ---------- 🎬 cinema ---------- */
+const CINE_KEY = 'p2-cine-v1', cineSeen = () => { try { return JSON.parse(localStorage.getItem(CINE_KEY)) || {}; } catch(e) { return {}; } };
+function drawCinema(){ $('cinema').innerHTML = `<div class="chead"><h2>🎬 Кино: 13 глав курса</h2><p>Каждая тема — динамичный ролик: 3D, формулы, ловушки экзамена, паузы «покрути сам» и «проверь себя». Субтитры по-русски, термины — на английском. Голос: кнопка <b>🎙 Голос</b> в плеере → текст для ElevenLabs → загрузи MP3, и ролик сам подстроится. Управление: пробел, ← →, F, Esc.</p></div>${galleryHTML(cineSeen())}`; }
+$('cinema').onclick = e => { const b = e.target.closest('[data-film]'); if (b) openFilm(b.dataset.film); };
+window.addEventListener('cine-done', e => { const s = cineSeen(); s[e.detail] = 1; localStorage.setItem(CINE_KEY, JSON.stringify(s)); if (view === 'cinema') drawCinema(); else if (L.find(l => l.id === e.detail)) { openLevel(e.detail); setTab('tasks'); } });
 $('nav').onclick = e => { const b = e.target.closest('button'); if (b) show(b.dataset.v); };
 $('home').onclick = () => show('map');
 $('back').onclick = () => show('map');
@@ -125,7 +131,7 @@ requestAnimationFrame(loop);
 let cur = null, tab = 'lesson';
 function openLevel(id){ cur = L.find(l => l.id === id); const i = L.indexOf(cur);
   $('lw').textContent = (cur.world === 'E' ? 'Мир 1 · Электричество · ' : 'Мир 2 · Магнетизм · ') + cur.lect;
-  $('lt').textContent = cur.title; $('len').textContent = cur.en; show('level'); setTab('lesson'); }
+  $('lt').textContent = cur.title; $('len').innerHTML = esc(cur.en) + ` <button class="filmb" data-film="${cur.id}">🎬 Фильм по теме</button>`; $('len').querySelector('.filmb').onclick = () => openFilm(cur.id); show('level'); setTab('lesson'); }
 $('ltabs').onclick = e => { const b = e.target.closest('button'); if (b) setTab(b.dataset.t); };
 function setTab(t){ if (TEACH.on) stopT(true); tab = t; document.querySelectorAll('#ltabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); dropStage();
   ({ lesson:drawLesson, cards:drawCards, tasks:drawTasks, test:drawTest })[t](); }

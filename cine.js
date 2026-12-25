@@ -1,0 +1,428 @@
+// 🎬 Cinema mode: one cinematic film per topic. three.js shots + camera moves + bloom + synth SFX/music,
+// kinetic captions, KaTeX formula slams, karaoke subtitles, interactive pauses (quiz / "покрути сам").
+// Voice: ElevenLabs MP3 per film (vo/<id>.mp3 or loaded by the user, kept in IndexedDB); timeline syncs to it.
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+import { SCENES } from './scenes.js?v=1798175000';
+import { buildTaskScene, buildSpec } from './tscene.js?v=1798175000';
+
+const FILMS = () => window.FILMS || [];
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+const ease = { out:x => 1 - Math.pow(1 - x, 3), inout:x => x < .5 ? 4*x*x*x : 1 - Math.pow(-2*x + 2, 3)/2, expo:x => x >= 1 ? 1 : 1 - Math.pow(2, -10*x) };
+const clamp = (x, a=0, b=1) => Math.max(a, Math.min(b, x));
+const tex = (f, big) => { try { return window.katex ? katex.renderToString(f, { displayMode:!!big, throwOnError:false }) : esc(f); } catch(e) { return esc(f); } };
+
+/* ======================= SOUND: synth SFX + music bed ======================= */
+const AU = { ctx:null, master:null, sfx:null, mus:null, on:true, pad:null };
+function au(){
+  if (AU.ctx) return AU.ctx;
+  const C = new (window.AudioContext || window.webkitAudioContext)(); AU.ctx = C;
+  const comp = C.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(C.destination);
+  AU.master = C.createGain(); AU.master.gain.value = .9; AU.master.connect(comp);
+  AU.sfx = C.createGain(); AU.sfx.gain.value = .8; AU.sfx.connect(AU.master);
+  AU.mus = C.createGain(); AU.mus.gain.value = .0; AU.mus.connect(AU.master);
+  const len = C.sampleRate * 2, b = C.createBuffer(1, len, C.sampleRate), d = b.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random()*2 - 1; AU.noise = b;
+  return C;
+}
+function noise(dur){ const s = AU.ctx.createBufferSource(); s.buffer = AU.noise; s.loop = true; s.start(); s.stop(AU.ctx.currentTime + dur + .05); return s; }
+function env(g, t0, a, peak, rel){ g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(peak, t0 + a); g.gain.exponentialRampToValueAtTime(0.0001, t0 + a + rel); }
+const SFX = {
+  whoosh(v=1){ const C = AU.ctx, t = C.currentTime, n = noise(.9), f = C.createBiquadFilter(), g = C.createGain(); f.type = 'bandpass'; f.Q.value = 1.4;
+    f.frequency.setValueAtTime(300, t); f.frequency.exponentialRampToValueAtTime(3800, t + .32); f.frequency.exponentialRampToValueAtTime(260, t + .8);
+    env(g, t, .3, .55*v, .55); n.connect(f).connect(g).connect(AU.sfx); },
+  boom(v=1){ const C = AU.ctx, t = C.currentTime, o = C.createOscillator(), g = C.createGain(); o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(32, t + .9);
+    env(g, t, .008, 1.1*v, 1.5); o.connect(g).connect(AU.sfx); o.start(t); o.stop(t + 1.7);
+    const n = noise(.5), f = C.createBiquadFilter(), g2 = C.createGain(); f.type = 'lowpass'; f.frequency.value = 900; env(g2, t, .004, .7*v, .4); n.connect(f).connect(g2).connect(AU.sfx); },
+  hit(v=1){ const C = AU.ctx, t = C.currentTime, o = C.createOscillator(), g = C.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(220, t); o.frequency.exponentialRampToValueAtTime(55, t + .18);
+    env(g, t, .003, .8*v, .25); o.connect(g).connect(AU.sfx); o.start(t); o.stop(t + .35);
+    const n = noise(.12), f = C.createBiquadFilter(), g2 = C.createGain(); f.type = 'highpass'; f.frequency.value = 2500; env(g2, t, .002, .35*v, .09); n.connect(f).connect(g2).connect(AU.sfx); },
+  riser(dur=1.6, v=1){ const C = AU.ctx, t = C.currentTime, n = noise(dur), f = C.createBiquadFilter(), g = C.createGain(); f.type = 'bandpass'; f.Q.value = 3;
+    f.frequency.setValueAtTime(400, t); f.frequency.exponentialRampToValueAtTime(7000, t + dur); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.45*v, t + dur*.95); g.gain.exponentialRampToValueAtTime(.0001, t + dur + .04);
+    n.connect(f).connect(g).connect(AU.sfx);
+    const o = C.createOscillator(), g2 = C.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(880, t + dur);
+    const lp = C.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400; g2.gain.setValueAtTime(.0001, t); g2.gain.exponentialRampToValueAtTime(.12*v, t + dur*.95); g2.gain.exponentialRampToValueAtTime(.0001, t + dur + .04);
+    o.connect(lp).connect(g2).connect(AU.sfx); o.start(t); o.stop(t + dur + .1); },
+  zap(v=1){ const C = AU.ctx, t = C.currentTime, o = C.createOscillator(), g = C.createGain(), lfo = C.createOscillator(), lg = C.createGain(); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(1600, t); o.frequency.exponentialRampToValueAtTime(140, t + .35); lfo.frequency.value = 38; lg.gain.value = 300; lfo.connect(lg).connect(o.frequency);
+    const f = C.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 300; env(g, t, .004, .22*v, .38); o.connect(f).connect(g).connect(AU.sfx); o.start(t); lfo.start(t); o.stop(t + .5); lfo.stop(t + .5); },
+  tick(v=1){ const C = AU.ctx, t = C.currentTime, o = C.createOscillator(), g = C.createGain(); o.type = 'square'; o.frequency.value = 1800; env(g, t, .001, .12*v, .04); o.connect(g).connect(AU.sfx); o.start(t); o.stop(t + .08); },
+  ding(v=1){ const C = AU.ctx, t = C.currentTime; [880, 1320, 1760].forEach((fq, i) => { const o = C.createOscillator(), g = C.createGain(); o.frequency.value = fq; env(g, t + i*.07, .005, .25*v/(i+1), 1.1); o.connect(g).connect(AU.sfx); o.start(t + i*.07); o.stop(t + 1.4); }); },
+  buzz(v=1){ const C = AU.ctx, t = C.currentTime, o = C.createOscillator(), g = C.createGain(); o.type = 'square'; o.frequency.value = 98; env(g, t, .01, .18*v, .45); const f = C.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700; o.connect(f).connect(g).connect(AU.sfx); o.start(t); o.stop(t + .55); },
+  hum(v=1){ const C = AU.ctx, t = C.currentTime, o = C.createOscillator(), g = C.createGain(); o.type = 'sawtooth'; o.frequency.value = 50; const f = C.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 260;
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.16*v, t + .3); g.gain.exponentialRampToValueAtTime(.0001, t + 2.4); o.connect(f).connect(g).connect(AU.sfx); o.start(t); o.stop(t + 2.5); },
+};
+function sfx(name, ...a){ if (!AU.on || !AU.ctx || !SFX[name]) return; try { SFX[name](...a); } catch(e) {} }
+/* music: dark cinematic pad (i–VI–III–VII) + sub pulse; chord moves with the beat */
+const CHORDS = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]]; // Am F C G
+const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+function padStart(){
+  const C = au(); if (AU.pad) return; const out = C.createGain(); out.gain.value = 1; const lp = C.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700; lp.Q.value = .7; out.connect(lp).connect(AU.mus);
+  const voices = []; for (let i = 0; i < 3; i++) for (const det of [-7, 7]){ const o = C.createOscillator(); o.type = 'sawtooth'; o.detune.value = det; const g = C.createGain(); g.gain.value = .05; o.connect(g).connect(out); o.start(); voices.push([o, i]); }
+  const sub = C.createOscillator(), sg = C.createGain(); sub.type = 'sine'; sg.gain.value = 0; sub.connect(sg).connect(AU.mus); sub.start();
+  const lfo = C.createOscillator(), lg = C.createGain(); lfo.frequency.value = .08; lg.gain.value = 380; lfo.connect(lg).connect(lp.frequency); lfo.start();
+  AU.pad = { voices, sub, sg, lp, out, lfo, chord:-1, pulseT:0 };
+}
+function pluck(m, when=0, v=.16){ if (!AU.on || !AU.ctx) return; const C = AU.ctx, t = C.currentTime + when, o = C.createOscillator(), o2 = C.createOscillator(), g = C.createGain(), f = C.createBiquadFilter();
+  o.type = 'triangle'; o2.type = 'sine'; o.frequency.value = mtof(m); o2.frequency.value = mtof(m + 12); f.type = 'lowpass'; f.frequency.setValueAtTime(3200, t); f.frequency.exponentialRampToValueAtTime(500, t + 1.2);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + 1.8); o.connect(f); o2.connect(f); f.connect(g).connect(AU.mus); o.start(t); o2.start(t); o.stop(t + 1.9); o2.stop(t + 1.9); }
+function padChord(i){ const P = AU.pad; if (!P || P.chord === i) return; P.chord = i; { const ch = CHORDS[i % CHORDS.length]; [ch[0] + 12, ch[1] + 12, ch[2] + 12, ch[1] + 24].forEach((m, k) => pluck(m, k * .16, .5)); } const ch = CHORDS[i % CHORDS.length], t = AU.ctx.currentTime;
+  P.voices.forEach(([o, k]) => o.frequency.setTargetAtTime(mtof(ch[k] - 12), t, .6)); P.sub.frequency.setTargetAtTime(mtof(ch[0] - 24), t, .3); }
+function padPulse(on){ const P = AU.pad; if (!P) return; const t = AU.ctx.currentTime; if (on && t - P.pulseT > .95){ P.pulseT = t; P.sg.gain.cancelScheduledValues(t); P.sg.gain.setValueAtTime(.0001, t); P.sg.gain.exponentialRampToValueAtTime(.32, t + .03); P.sg.gain.exponentialRampToValueAtTime(.0001, t + .55); } }
+function padStop(){ const P = AU.pad; if (!P) return; [...P.voices.map(v => v[0]), P.sub, P.lfo].forEach(o => { try { o.stop(); } catch(e) {} }); AU.pad = null; }
+
+/* ======================= VO storage (IndexedDB) ======================= */
+const IDB = { db:null };
+function idb(){ return IDB.db ? Promise.resolve(IDB.db) : new Promise((res, rej) => { const r = indexedDB.open('p2-cine', 1); r.onupgradeneeded = () => r.result.createObjectStore('vo'); r.onsuccess = () => res(IDB.db = r.result); r.onerror = () => rej(r.error); }); }
+async function voGet(id){ try { const db = await idb(); return await new Promise(res => { const q = db.transaction('vo').objectStore('vo').get(id); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch(e) { return null; } }
+async function voPut(id, blob){ try { const db = await idb(); db.transaction('vo', 'readwrite').objectStore('vo').put(blob, id); } catch(e) {} }
+async function voDel(id){ try { const db = await idb(); db.transaction('vo', 'readwrite').objectStore('vo').delete(id); } catch(e) {} }
+
+/* ======================= stars + title scene ======================= */
+function stars(n=900, spread=60, color=0x9fd8ff){
+  const g = new THREE.BufferGeometry(), p = new Float32Array(n*3); for (let i = 0; i < n; i++){ const r = spread*(.35 + Math.random()*.65), a = Math.random()*Math.PI*2, b = Math.acos(2*Math.random() - 1); p[i*3] = r*Math.sin(b)*Math.cos(a); p[i*3+1] = r*Math.cos(b)*.6; p[i*3+2] = r*Math.sin(b)*Math.sin(a); }
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3)); const m = new THREE.PointsMaterial({ color, size:.09, transparent:true, opacity:.75, depthWrite:false });
+  const s = new THREE.Points(g, m); s.userData.star = 1; return s;
+}
+function titleScene(world){
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, .1, 300); camera.position.set(0, 1.2, 11); camera.lookAt(0, 0, 0);
+  const N = 2600, g = new THREE.BufferGeometry(), p = new Float32Array(N*3), c = new Float32Array(N*3), base = [];
+  const A = new THREE.Color(world === 'M' ? 0x4cc3ff : 0xff7a3d), B = new THREE.Color(world === 'M' ? 0xb48cff : 0x4cc3ff);
+  for (let i = 0; i < N; i++){ const arm = i % 3, r = Math.pow(Math.random(), .6)*6 + .3, a = arm*2.094 + r*.9 + (Math.random() - .5)*.5, y = (Math.random() - .5)*.5*(1.2 - r/7);
+    base.push([r, a, y]); const col = A.clone().lerp(B, r/6.3); c[i*3] = col.r; c[i*3+1] = col.g; c[i*3+2] = col.b; }
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  const pts = new THREE.Points(g, new THREE.PointsMaterial({ size:.07, vertexColors:true, transparent:true, opacity:.95, depthWrite:false, blending:THREE.AdditiveBlending })); scene.add(pts);
+  const core = new THREE.Mesh(new THREE.SphereGeometry(.45, 32, 16), new THREE.MeshBasicMaterial({ color:0xffffff })); scene.add(core);
+  const halo = new THREE.Mesh(new THREE.SphereGeometry(.8, 32, 16), new THREE.MeshBasicMaterial({ color:A, transparent:true, opacity:.25 })); scene.add(halo);
+  pts.rotation.x = .5;
+  return { scene, camera, update:(t) => { const P = g.attributes.position.array; for (let i = 0; i < N; i++){ const [r, a, y] = base[i], aa = a + t*(.5/(r + .6)); P[i*3] = r*Math.cos(aa); P[i*3+1] = y; P[i*3+2] = r*Math.sin(aa); } g.attributes.position.needsUpdate = true; halo.scale.setScalar(1 + Math.sin(t*3)*.08); } };
+}
+
+/* ======================= shots ======================= */
+function buildShot(beat, film){
+  const s = beat.shot || ['title'];
+  let o = null, controls = null, p = {};
+  if (s[0] === 'title' || s[0] === 'void') o = titleScene(film.world);
+  else if (s[0] === 'task') o = buildTaskScene(s[1]);
+  else if (s[0] === 'spec') o = buildSpec(s[1], s[2]);
+  else if (s[0] === 'scene' && SCENES[s[1]]){ const r = SCENES[s[1]](); controls = r.controls; r.controls.forEach(c => p[c.id] = c.v); Object.assign(p, s[2] || {}); o = { scene:r.scene, camera:r.camera, update:(t, dt) => r.update(t, dt, p), info:() => r.info(p) }; }
+  if (!o) o = titleScene(film.world);
+  o.scene.add(stars(700, 70, film.world === 'M' ? 0xa9c8ff : 0xffd2b0));
+  o.scene.fog = new THREE.FogExp2(0x04080b, .018);
+  const cam = o.camera, pos = cam.position.clone(), dir = new THREE.Vector3(); cam.getWorldDirection(dir);
+  const target = pos.clone().add(dir.multiplyScalar(pos.length()));
+  const off = pos.clone().sub(target), sph = new THREE.Spherical().setFromVector3(off); if (s[0] !== 'title' && s[0] !== 'void') sph.radius *= .8;
+  return { o, controls, p, target, sph, sweep:s[3] || null, key:JSON.stringify(s) };
+}
+const MOVES = ['push', 'orbitL', 'crane', 'orbitR', 'pull', 'push'];
+function camAt(shot, beat, k, sinceShot, extraShake){
+  // continuous camera: a slow drift that never stops inside a shot + a per-beat accent that decelerates (ease-out) into the drift
+  const m = beat.cam || MOVES[beat._i % MOVES.length], e = ease.out(clamp(k));
+  let r = shot.sph.radius, th = shot.sph.theta + .045 * sinceShot, ph = shot.sph.phi;
+  r *= 1 + .03 * Math.sin(sinceShot * .35);                    // breathing dolly
+  if (m === 'push') r *= 1.08 - .2*e; else if (m === 'pull') r *= .9 + .16*e; else if (m === 'orbitL') th += -.3 + .4*e; else if (m === 'orbitR') th += .3 - .4*e; else if (m === 'crane') ph = clamp(ph - .22 + .26*e, .25, 1.5);
+  else if (m === 'static') th = shot.sph.theta + .012 * sinceShot;
+  const w = 1 - ease.expo(clamp(sinceShot / .7)); r *= 1 + .55*w; th += .5*w; // whip-in on a new shot
+  const v = new THREE.Vector3().setFromSpherical(new THREE.Spherical(r, ph, th)).add(shot.target);
+  v.y += Math.sin(sinceShot * .5) * .06;                       // hand-held float
+  if (extraShake){ v.x += (Math.random() - .5)*extraShake; v.y += (Math.random() - .5)*extraShake; }
+  shot.o.camera.position.copy(v); shot.o.camera.lookAt(shot.target);
+  return r;
+}
+
+/* ======================= player ======================= */
+let P = null; // current player state
+const CPS = 14; // RU narration speed, characters per second (≈ ElevenLabs default)
+const BREAK = 0.9; // seconds of <break> between beats in the VO script
+function beatLen(b){ const n = (b.vo || '').length; return Math.max(b.minD || 0, b.t === 'title' ? Math.max(4.2, n / CPS + 1.6) : Math.max(3.2, n / CPS + .7)); }
+export function voScript(film){ return film.beats.filter(b => b.vo).map(b => b.vo).join(`\n<break time="${BREAK}s" />\n`); }
+
+function layout(film, voDur){
+  const bs = film.beats; bs.forEach((b, i) => b._i = i);
+  if (voDur){ // proportional to characters (+ break) so the timeline follows the real voice
+    const w = bs.map(b => (b.vo || '').length + BREAK*CPS), W = w.reduce((a, b) => a + b, 0), scale = voDur / (W / CPS);
+    let t = 0; bs.forEach((b, i) => { b._d = Math.max(1.2, w[i] / CPS * scale); b._t0 = t; t += b._d; });
+  } else { let t = 0; bs.forEach(b => { b._d = beatLen(b) + BREAK; b._t0 = t; t += b._d; }); }
+  const last = bs[bs.length - 1]; return last._t0 + last._d;
+}
+
+const CSS = `
+#cine{position:fixed;inset:0;z-index:9999;background:#030608;color:#eef3f6;font-family:Rubik,system-ui,sans-serif;overflow:hidden;user-select:none}
+#cine canvas.cv{position:absolute;inset:0;width:100%;height:100%;display:block;transition:filter .25s}
+#cine .lb{position:absolute;left:0;right:0;height:9vh;background:#000;z-index:3;transition:height .9s cubic-bezier(.2,.8,.2,1)}#cine .lb.t{top:0}#cine .lb.b{bottom:0}
+#cine.open .lb{height:6.5vh}
+#cine .vig{position:absolute;inset:0;z-index:2;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.75) 100%)}
+#cine .grain{position:absolute;inset:-50%;z-index:2;pointer-events:none;opacity:.07;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");animation:gr 1s steps(6) infinite}
+@keyframes gr{0%{transform:translate(0,0)}20%{transform:translate(-5%,3%)}40%{transform:translate(4%,-4%)}60%{transform:translate(-3%,5%)}80%{transform:translate(5%,2%)}100%{transform:translate(0,0)}}
+#cine .flash{position:absolute;inset:0;z-index:6;background:#fff;opacity:0;pointer-events:none}
+#cine .flash.go{animation:fl .45s ease-out}@keyframes fl{0%{opacity:.85}100%{opacity:0}}
+#cine .dip{position:absolute;inset:0;z-index:5;background:#000;opacity:0;pointer-events:none;transition:opacity .35s}
+#cine .ttl{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;pointer-events:none;opacity:0;transition:opacity .6s}
+#cine .ttl.on{opacity:1}
+#cine .ttl .ch{font:700 clamp(12px,1.4vw,18px)/1 Rubik;letter-spacing:.6em;color:#ffc94a;margin-bottom:2vh;opacity:0;transform:translateY(10px)}
+#cine .ttl h1{font:800 clamp(30px,6vw,92px)/1.02 Unbounded,Rubik;margin:0;max-width:90vw;letter-spacing:-.02em;text-shadow:0 0 40px rgba(76,195,255,.45)}
+#cine .ttl h1 span{display:inline-block;opacity:0;transform:translateY(40px) scale(1.3);filter:blur(12px)}
+#cine .ttl.on h1 span{animation:tin .8s cubic-bezier(.2,.9,.2,1) forwards}
+#cine .ttl.on .ch{animation:fin .6s .2s forwards}#cine .ttl.on .en{animation:fin .8s 1s forwards}
+#cine .ttl .en{font:500 clamp(14px,1.8vw,26px)/1.2 Rubik;color:#9fd8ff;margin-top:2.2vh;letter-spacing:.08em;opacity:0}
+#cine .ttl .hook{font:600 clamp(16px,2.2vw,30px)/1.3 Rubik;color:#fff;margin-top:4vh;max-width:70vw;opacity:0}
+#cine .ttl.on .hook{animation:fin .8s 1.6s forwards}
+@keyframes tin{to{opacity:1;transform:none;filter:none}}@keyframes fin{to{opacity:1;transform:none}}
+#cine .cap{position:absolute;left:5vw;top:11vh;z-index:4;pointer-events:none;max-width:60vw}
+#cine .cap .k{font:700 11px/1 Rubik;letter-spacing:.35em;color:#ffc94a;opacity:.9}
+#cine .cap .w{font:700 clamp(20px,3vw,48px)/1.05 Unbounded,Rubik;margin-top:8px;letter-spacing:.02em;text-shadow:0 0 24px rgba(255,201,74,.4)}
+#cine .cap .w i{font-style:normal;display:inline-block;opacity:0;transform:translateX(-14px);animation:cin .35s forwards}
+#cine .cap .bar{height:3px;width:0;background:linear-gradient(90deg,#ffc94a,#ff3d7f);margin-top:10px;animation:cbar .7s .15s forwards}
+@keyframes cin{to{opacity:1;transform:none}}@keyframes cbar{to{width:min(320px,40vw)}}
+#cine .fm{position:absolute;left:50%;top:50%;z-index:4;transform:translate(-50%,-50%);pointer-events:none;padding:2.4vh 3vw;border-radius:22px;background:rgba(4,10,14,.62);backdrop-filter:blur(8px);border:1px solid rgba(255,201,74,.35);box-shadow:0 0 60px rgba(255,201,74,.18);opacity:0}
+#cine .fm.side{top:auto;bottom:19vh;left:auto;right:4vw;transform:none}
+#cine .fm .katex{font-size:clamp(22px,3.6vw,58px);color:#fff}
+#cine .fm.side .katex{font-size:clamp(18px,2.4vw,40px)}
+#cine .fm.slam{animation:slam .55s cubic-bezier(.2,1.4,.3,1) forwards}#cine .fm.side.slam{animation:slam2 .55s cubic-bezier(.2,1.4,.3,1) forwards}
+@keyframes slam{0%{opacity:0;transform:translate(-50%,-50%) scale(1.9);filter:blur(10px)}100%{opacity:1;transform:translate(-50%,-50%) scale(1);filter:none}}
+@keyframes slam2{0%{opacity:0;transform:scale(1.9);filter:blur(10px)}100%{opacity:1;transform:none;filter:none}}
+#cine .sub{position:absolute;left:50%;bottom:9.5vh;transform:translateX(-50%);z-index:4;width:min(1000px,88vw);text-align:center;font:600 clamp(15px,1.75vw,25px)/1.38 Rubik;text-shadow:0 2px 10px #000,0 0 3px #000;pointer-events:none}
+#cine .sub s{text-decoration:none;color:rgba(238,243,246,.42);transition:color .15s}#cine .sub s.on{color:#fff}#cine .sub s.hot{color:#ffc94a}
+#cine .ui{position:absolute;left:0;right:0;bottom:0;z-index:8;padding:0 2vw 10px;display:flex;align-items:center;gap:10px;opacity:0;transition:opacity .3s}
+#cine:hover .ui,#cine.paused .ui,#cine.wait .ui{opacity:1}
+#cine .ui button{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);color:#fff;border-radius:10px;height:34px;min-width:34px;padding:0 10px;font:600 13px Rubik;cursor:pointer}
+#cine .ui button:hover{background:rgba(255,255,255,.18)}#cine .ui button.off{opacity:.45}
+#cine .pg{flex:1;height:22px;position:relative;cursor:pointer}#cine .pg i{position:absolute;left:0;right:0;top:9px;height:4px;background:rgba(255,255,255,.18);border-radius:3px}
+#cine .pg b{position:absolute;left:0;top:9px;height:4px;background:linear-gradient(90deg,#ffc94a,#ff3d7f);border-radius:3px}
+#cine .pg u{position:absolute;top:6px;width:2px;height:10px;background:rgba(255,255,255,.45)}#cine .pg u.q{background:#4cc3ff;width:4px;border-radius:2px}
+#cine .tm{font:600 12px Rubik;color:#9fb3c2;min-width:84px;text-align:right}
+#cine .top{position:absolute;top:1.6vh;left:2vw;right:2vw;z-index:8;display:flex;justify-content:space-between;align-items:center;font:600 12px Rubik;color:#9fb3c2;letter-spacing:.2em}
+#cine .top button{background:none;border:0;color:#fff;font-size:22px;cursor:pointer;letter-spacing:0}
+#cine .big{position:absolute;inset:0;z-index:7;display:flex;align-items:center;justify-content:center;pointer-events:none}
+#cine .big button{pointer-events:auto;width:92px;height:92px;border-radius:50%;border:2px solid rgba(255,255,255,.6);background:rgba(0,0,0,.35);color:#fff;font-size:34px;cursor:pointer;backdrop-filter:blur(4px)}
+#cine .panel{position:absolute;z-index:7;right:4vw;top:50%;transform:translateY(-50%);width:min(440px,88vw);background:rgba(6,14,19,.86);border:1px solid rgba(76,195,255,.35);border-radius:18px;padding:18px;backdrop-filter:blur(10px);box-shadow:0 20px 60px rgba(0,0,0,.6);animation:pin .45s cubic-bezier(.2,1.2,.3,1)}
+@keyframes pin{from{opacity:0;transform:translate(30px,-50%)}to{opacity:1;transform:translateY(-50%)}}
+#cine .panel h3{margin:0 0 4px;font:800 20px Rubik}#cine .panel .k{font:700 11px Rubik;letter-spacing:.3em;color:#4cc3ff;margin-bottom:8px}
+#cine .panel .en{color:#9fb3c2;font-size:13px;margin-bottom:10px}
+#cine .panel .op{display:block;width:100%;text-align:left;margin:7px 0;padding:11px 13px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#fff;font:500 15px Rubik;cursor:pointer}
+#cine .panel .op:hover{background:rgba(255,255,255,.12)}#cine .panel .op.ok{background:rgba(63,214,138,.22);border-color:#3fd68a}#cine .panel .op.bad{background:rgba(255,61,127,.2);border-color:#ff3d7f}
+#cine .panel .why{margin-top:10px;font-size:14px;line-height:1.45;color:#d9e6ee}#cine .panel .go{margin-top:12px;width:100%;padding:12px;border:0;border-radius:12px;background:linear-gradient(90deg,#ffc94a,#ff9a3d);color:#111;font:800 15px Rubik;cursor:pointer}
+#cine .panel label{display:block;font-size:13px;color:#cfe0ea;margin:10px 0 2px}#cine .panel input[type=range]{width:100%}#cine .panel .ro{margin-top:10px;font-size:14px;color:#fff;background:rgba(255,255,255,.06);border-radius:10px;padding:8px 10px}
+#cine .recap{position:absolute;inset:12vh 6vw 18vh;z-index:4;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,80vw),1fr));gap:1.6vh 2vw;align-content:center;pointer-events:none}
+#cine .recap div{background:rgba(4,10,14,.7);border:1px solid rgba(255,201,74,.3);border-radius:14px;padding:1.4vh 1.2vw;opacity:0;transform:translateY(20px) scale(.96)}
+#cine .recap div.on{animation:fin .45s forwards}#cine .recap .katex{font-size:clamp(17px,2vw,30px)}#cine .recap small{display:block;color:#9fb3c2;margin-top:4px;font-size:12px}
+#cine .card{position:absolute;z-index:4;right:4vw;top:12vh;max-height:71vh;width:min(560px,46vw);overflow:hidden;pointer-events:none;background:rgba(4,10,14,.78);backdrop-filter:blur(10px);border:1px solid rgba(255,201,74,.35);border-radius:20px;padding:2.2vh 1.6vw;animation:pin2 .6s cubic-bezier(.2,1.2,.3,1)}
+@keyframes pin2{from{opacity:0;transform:translateX(40px)}to{opacity:1;transform:none}}
+#cine .card .k{font:700 11px Rubik;letter-spacing:.28em;color:#ffc94a}#cine .card h4{margin:.8vh 0 1.2vh;font:700 clamp(15px,1.45vw,22px)/1.3 Rubik;color:#fff}
+#cine .card li{list-style:none;margin:.9vh 0;padding-left:14px;border-left:3px solid #4cc3ff;font-size:clamp(12px,1.1vw,16px);line-height:1.4;color:#dbe8f0;opacity:0;transform:translateY(12px)}#cine .card li.on{animation:fin .45s forwards}
+#cine .card ul{margin:0;padding:0}#cine .card .ft{margin-top:1.2vh;font-size:clamp(12px,1.05vw,15px);color:#3fd68a;font-weight:600;opacity:0}#cine .card .ft.on{animation:fin .5s forwards}
+#cine.hascard .cap{max-width:44vw}#cine.hascard .sub{left:4vw;transform:none;width:min(46vw,900px);text-align:left}
+@media (max-width:700px){#cine .card{left:3vw;right:3vw;width:auto;top:16vh;bottom:30vh}#cine.hascard .sub{left:3vw;width:94vw}}
+#cine .vomsg{position:absolute;top:6vh;left:50%;transform:translateX(-50%);z-index:9;background:rgba(6,14,19,.92);border:1px solid #25404d;border-radius:12px;padding:10px 14px;font-size:13px;display:none}
+#cine .menu{position:absolute;right:2vw;bottom:56px;z-index:9;background:rgba(6,14,19,.96);border:1px solid #25404d;border-radius:14px;padding:12px;width:min(380px,90vw);display:none;font-size:13px;line-height:1.45}
+#cine .menu.on{display:block}#cine .menu button{display:block;width:100%;margin:6px 0;text-align:left;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#fff;border-radius:10px;padding:9px 11px;cursor:pointer;font:500 13px Rubik}
+#cine .menu p{margin:6px 0;color:#9fb3c2}
+@media (max-width:700px){#cine .panel{right:3vw;left:3vw;width:auto;top:auto;bottom:12vh;transform:none;animation:none}#cine .cap{top:9vh}#cine .fm.side{right:3vw;left:3vw;bottom:24vh;text-align:center}}
+`;
+
+function hostEl(){
+  let st = document.getElementById('cine-css'); if (!st){ st = document.createElement('style'); st.id = 'cine-css'; st.textContent = CSS; document.head.appendChild(st); }
+  const d = document.createElement('div'); d.id = 'cine';
+  d.innerHTML = `<canvas class="cv"></canvas><div class="vig"></div><div class="grain"></div><div class="lb t"></div><div class="lb b"></div><div class="dip"></div><div class="flash"></div>
+  <div class="ttl"></div><div class="cap"></div><div class="fm"></div><div class="recap"></div><div class="cardh"></div><div class="sub"></div>
+  <div class="top"><span class="tl"></span><span><button class="fs" title="Во весь экран">⛶</button> <button class="x" title="Закрыть (Esc)">✕</button></span></div>
+  <div class="big"></div><div class="vomsg"></div>
+  <div class="menu"></div>
+  <div class="ui"><button class="pp">❚❚</button><button class="pv" title="Назад (←)">⏮</button><button class="nx" title="Дальше (→)">⏭</button>
+  <div class="pg"><i></i><b></b></div><span class="tm"></span><button class="snd" title="Звук: эффекты + музыка">🔊</button><button class="vo" title="Озвучка ElevenLabs">🎙 Голос</button></div>`;
+  document.body.appendChild(d); return d;
+}
+
+export async function openFilm(id){
+  const film = FILMS().find(f => f.id === id); if (!film) return;
+  closeFilm();
+  const d = hostEl(), q = s => d.querySelector(s);
+  const canvas = q('canvas.cv');
+  let r; try { r = new THREE.WebGLRenderer({ canvas, antialias:true, powerPreference:'high-performance' }); } catch(e) { d.innerHTML = '<div style="padding:40px">3D недоступно в этом браузере.</div>'; return; }
+  r.setPixelRatio(Math.min(1.75, devicePixelRatio)); r.setClearColor(0x04080b); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
+  const composer = new EffectComposer(r), rp = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera());
+  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .7, .45, .78);
+  const bokeh = new BokehPass(new THREE.Scene(), new THREE.PerspectiveCamera(), { focus:9, aperture:.0009, maxblur:.006 });
+  composer.addPass(rp); composer.addPass(bokeh); composer.addPass(bloom); composer.addPass(new OutputPass());
+  P = { film, d, q, r, composer, rp, bloom, bokeh, t:0, playing:false, wait:false, cur:-1, shot:null, shotT:0, shake:0, audio:null, voURL:null, total:0, raf:0, last:performance.now(), fired:{} };
+  P.total = layout(film);
+  q('.tl').textContent = `${film.world === 'E' ? 'ЭЛЕКТРИЧЕСТВО' : 'МАГНЕТИЗМ'} · ГЛАВА ${film.n}`;
+  drawTicks();
+  wireUI();
+  // voice: vo/<id>.mp3 next to the site, else the one the user loaded before
+  let blob = await voGet(film.id), url = null;
+  if (blob) url = URL.createObjectURL(blob);
+  else { try { const h = await fetch(`vo/${film.id}.mp3`, { method:'HEAD' }); if (h.ok && (h.headers.get('content-type') || '').includes('audio')) url = `vo/${film.id}.mp3`; } catch(e) {} }
+  if (url) await setVO(url, !!blob);
+  P.cur = -1; seek(0); bigPlay(true);
+  P.raf = requestAnimationFrame(frame);
+}
+export function closeFilm(){
+  if (!P) return; cancelAnimationFrame(P.raf); try { P.audio && P.audio.pause(); } catch(e) {}
+  if (P.voURL && P.voURL.startsWith('blob:')) URL.revokeObjectURL(P.voURL);
+  if (AU.mus) AU.mus.gain.setTargetAtTime(0, AU.ctx.currentTime, .2); setTimeout(padStop, 600);
+  try { P.r.dispose(); P.r.forceContextLoss(); } catch(e) {}
+  P.d.remove(); document.removeEventListener('keydown', onKey); P = null;
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+
+function setVO(url, stored){
+  return new Promise(res => { const a = new Audio(); a.preload = 'auto'; a.src = url; a.onloadedmetadata = () => { P.audio = a; P.voURL = url; P.total = layout(P.film, a.duration); drawTicks(); P.q('.vo').textContent = '🎙 Голос ✓'; res(true); };
+    a.onerror = () => res(false); a.onended = () => {}; });
+}
+function drawTicks(){ const pg = P.q('.pg'); pg.querySelectorAll('u').forEach(u => u.remove()); P.film.beats.forEach(b => { if (b.t === 'title' && !b._i) return; const u = document.createElement('u'); if (b.ask || b.play) u.className = 'q'; u.style.left = (b._t0 / P.total * 100) + '%'; pg.appendChild(u); }); }
+
+function wireUI(){
+  const q = P.q;
+  q('.x').onclick = closeFilm;
+  q('.fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : P.d.requestFullscreen().catch(() => {});
+  q('.pp').onclick = () => toggle();
+  q('.pv').onclick = () => jump(-1); q('.nx').onclick = () => jump(1);
+  q('.snd').onclick = () => { AU.on = !AU.on; q('.snd').classList.toggle('off', !AU.on); q('.snd').textContent = AU.on ? '🔊' : '🔇'; if (AU.mus) AU.mus.gain.setTargetAtTime(AU.on && P.playing ? musLevel() : 0, AU.ctx.currentTime, .2); };
+  q('.pg').onclick = e => { const rc = q('.pg').getBoundingClientRect(); seek(clamp((e.clientX - rc.left) / rc.width) * P.total); };
+  q('.vo').onclick = () => voMenu();
+  P.d.querySelector('canvas.cv').onclick = () => { if (!P.wait) toggle(); };
+  document.addEventListener('keydown', onKey);
+}
+function onKey(e){ if (!P) return; if (e.target.closest && e.target.closest('input,textarea')) return;
+  if (e.key === 'Escape'){ closeFilm(); } else if (e.key === ' '){ e.preventDefault(); if (!P.wait) toggle(); } else if (e.key === 'ArrowRight') jump(1); else if (e.key === 'ArrowLeft') jump(-1); else if (e.key === 'f') P.q('.fs').click(); }
+function musLevel(){ return P.audio ? .22 : .34; }
+
+function voMenu(){
+  const m = P.q('.menu'); if (m.classList.contains('on')){ m.classList.remove('on'); return; }
+  const f = P.film;
+  m.innerHTML = `<b>🎙 Озвучка через ElevenLabs</b>
+  <p>1) Скопируй текст ниже → вставь в ElevenLabs (Text to Speech) → скачай MP3.<br>2) Нажми «Загрузить MP3» — ролик сам подстроится под твой голос (паузы &lt;break&gt; уже стоят между кадрами). Файл сохранится в браузере.</p>
+  <button data-a="copy">📋 Скопировать текст для озвучки (${f.beats.filter(b => b.vo).length} фраз)</button>
+  <button data-a="load">📂 Загрузить MP3 для этой темы</button>
+  ${P.audio ? '<button data-a="del">🗑 Убрать голос (вернуть субтитры по таймеру)</button>' : ''}
+  <p>Без голоса ролик идёт по субтитрам с нормальной скоростью чтения.</p><input type="file" accept="audio/*" hidden>`;
+  m.classList.add('on');
+  const inp = m.querySelector('input');
+  m.onclick = async e => { const a = e.target.closest('button')?.dataset.a; if (!a) return;
+    if (a === 'copy'){ try { await navigator.clipboard.writeText(voScript(f)); msg('Текст скопирован — вставляй в ElevenLabs'); } catch(er) { const w = window.open('', '_blank'); if (w){ w.document.body.innerText = voScript(f); } } }
+    if (a === 'load') inp.click();
+    if (a === 'del'){ await voDel(f.id); if (P.audio){ P.audio.pause(); P.audio = null; } P.total = layout(f); drawTicks(); P.q('.vo').textContent = '🎙 Голос'; m.classList.remove('on'); seek(0); } };
+  inp.onchange = async () => { const file = inp.files[0]; if (!file) return; await voPut(f.id, file); const ok = await setVO(URL.createObjectURL(file), true); m.classList.remove('on'); msg(ok ? 'Голос загружен — ролик синхронизирован' : 'Не удалось прочитать файл'); seek(0); };
+}
+function msg(s){ const v = P.q('.vomsg'); v.textContent = s; v.style.display = 'block'; clearTimeout(v._t); v._t = setTimeout(() => v.style.display = 'none', 2600); }
+
+function bigPlay(show){ const b = P.q('.big'); b.innerHTML = show ? '<button>▶</button>' : ''; if (show) b.querySelector('button').onclick = () => play(); }
+function play(){
+  if (!P || P.wait) return; au(); if (AU.ctx.state === 'suspended') AU.ctx.resume(); padStart();
+  AU.mus.gain.setTargetAtTime(AU.on ? musLevel() : 0, AU.ctx.currentTime, .4);
+  P.playing = true; P.d.classList.remove('paused'); P.d.classList.add('open'); P.q('.pp').textContent = '❚❚'; bigPlay(false);
+  if (P.audio){ P.audio.currentTime = Math.min(P.t, P.audio.duration - .05); P.audio.play().catch(() => {}); }
+  P.q('.menu').classList.remove('on');
+}
+function pause(){ if (!P) return; P.playing = false; P.d.classList.add('paused'); P.q('.pp').textContent = '▶'; if (P.audio) P.audio.pause(); if (AU.mus) AU.mus.gain.setTargetAtTime(AU.on ? musLevel()*.45 : 0, AU.ctx.currentTime, .4); }
+function toggle(){ P.playing ? pause() : play(); }
+function jump(dir){ const bs = P.film.beats; let i = P.cur + dir; if (dir < 0 && P.t - bs[P.cur]._t0 > 1.5) i = P.cur; i = clamp(i, 0, bs.length - 1); seek(bs[i]._t0 + .01); }
+function seek(t){ P.t = clamp(t, 0, P.total - .01); P.wait = false; P.d.classList.remove('wait'); P.q('.panel')?.remove(); if (P.audio) P.audio.currentTime = P.t; P.cur = -1; P.fired = {}; }
+
+function beatAt(t){ const bs = P.film.beats; for (let i = bs.length - 1; i >= 0; i--) if (t >= bs[i]._t0) return i; return 0; }
+
+function enterBeat(i){
+  const film = P.film, b = film.beats[i], prev = film.beats[P.cur], q = P.q;
+  P.cur = i; P.fired = {};
+  const key = JSON.stringify(b.shot || ['title']);
+  if (!P.shot || P.shot.key !== key){
+    if (P.shot && P.shot.o.scene) disposeScene(P.shot.o.scene);
+    P.shot = buildShot(b, film); P.shotT = 0; resize(true);
+    if (prev && P.playing){ q('.flash').classList.remove('go'); void q('.flash').offsetWidth; q('.flash').classList.add('go'); sfx('whoosh'); q('canvas.cv').style.filter = 'blur(6px) brightness(1.3)'; setTimeout(() => P && (P.q('canvas.cv').style.filter = ''), 220); }
+  } else if (P.playing && prev) sfx('whoosh', .45);
+  if (b.shot && b.shot[0] === 'scene' && b.shot[2]) Object.assign(P.shot.p, b.shot[2]);
+  P.shot.sweep = b.shot && b.shot[3] || null;
+  if (AU.pad) padChord(b.chord ?? Math.floor(i / 2));
+  // title
+  const ttl = q('.ttl');
+  if (b.t === 'title'){ const words = b.ru.split(' ');
+    ttl.innerHTML = `<div class="ch">${esc(b.ch || 'ГЛАВА ' + film.n)}</div><h1>${words.map((w, k) => `<span style="animation-delay:${.35 + k*.09}s">${esc(w)}</span>`).join(' ')}</h1><div class="en">${esc(b.en || '')}</div>${b.hook ? `<div class="hook">${esc(b.hook)}</div>` : ''}`;
+    ttl.classList.remove('on'); void ttl.offsetWidth; ttl.classList.add('on'); if (P.playing){ sfx('riser', 1.1); setTimeout(() => { sfx('boom'); P && (P.shake = .25); }, 1100); }
+  } else ttl.classList.remove('on');
+  // caption
+  const cap = q('.cap');
+  if (b.cap){ const [kk, w] = Array.isArray(b.cap) ? b.cap : ['ON THE EXAM', b.cap];
+    cap.innerHTML = `<div class="k">${esc(kk)}</div><div class="w">${[...w].map((c, k) => `<i style="animation-delay:${k*.025}s">${c === ' ' ? '&nbsp;' : esc(c)}</i>`).join('')}</div><div class="bar"></div>`;
+    if (P.playing) setTimeout(() => sfx('tick', .7), 80); } else cap.innerHTML = '';
+  // formula (slams in at b.fAt of the beat)
+  const fm = q('.fm'); fm.className = 'fm' + (b.fPos === 'center' ? '' : ' side'); fm.innerHTML = b.f ? tex(b.f, true) : ''; fm.style.opacity = 0;
+  if (b.fPos === 'center' && b.f) fm.className = 'fm';
+  // recap
+  const rc = q('.recap'); rc.innerHTML = b.recap ? b.recap.map(([f, s]) => `<div>${tex(f)}${s ? `<small>${esc(s)}</small>` : ''}</div>`).join('') : '';
+  // info card (theory plan / exam problem steps)
+  const ch = q('.cardh'); ch.innerHTML = b.card ? `<div class="card"><div class="k">${esc(b.card.k)}</div><h4>${esc(b.card.h)}</h4><ul>${b.card.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${b.card.foot ? `<div class="ft">${esc(b.card.foot)}</div>` : ''}</div>` : '';
+  P.d.classList.toggle('hascard', !!b.card);
+  // subtitles
+  const sub = q('.sub'); const ws = (b.vo || '').split(/\s+/).filter(Boolean); sub.innerHTML = b.t === 'title' ? '' : ws.map(w => `<s>${esc(w)}</s>`).join(' '); P.subN = ws.length;
+  P.q('.panel')?.remove();
+}
+
+function showPanel(b){
+  const q = P.q; pause(); P.wait = true; P.d.classList.add('wait'); const pn = document.createElement('div'); pn.className = 'panel';
+  if (b.ask){ const a = b.ask; sfx('riser', .6, .6);
+    pn.innerHTML = `<div class="k">⚡ ПРОВЕРЬ СЕБЯ</div><h3>${esc(a.q)}</h3>${a.en ? `<div class="en">${esc(a.en)}</div>` : ''}${a.o.map((o, k) => `<button class="op" data-k="${k}">${String.fromCharCode(65 + k)}) ${esc(o)}</button>`).join('')}<div class="why"></div>`;
+    pn.onclick = e => { const o = e.target.closest('.op'); if (!o || pn.dataset.done) return; pn.dataset.done = 1; const k = +o.dataset.k, ok = k === a.a;
+      o.classList.add(ok ? 'ok' : 'bad'); pn.querySelectorAll('.op')[a.a].classList.add('ok'); sfx(ok ? 'ding' : 'buzz'); if (ok) { P.shake = .12; }
+      pn.querySelector('.why').innerHTML = `<b>${ok ? '✓ Верно!' : '✗ Не то.'}</b> ${esc(a.why || '')}<button class="go">Дальше ▶</button>`; tex(pn);
+      pn.querySelector('.go').onclick = () => resume(); };
+  } else if (b.play){ const ctl = P.shot.controls || [];
+    pn.innerHTML = `<div class="k">🕹 ПОКРУТИ САМ</div><h3>${esc(b.play)}</h3>${ctl.map(c => `<label>${esc(c.label)}: <b data-o="${c.id}">${P.shot.p[c.id]}</b></label><input type="range" data-s="${c.id}" min="${c.min}" max="${c.max}" step="${c.step}" value="${P.shot.p[c.id]}">`).join('')}<div class="ro"></div><button class="go">Понял, дальше ▶</button>`;
+    pn.querySelectorAll('input').forEach(inp => inp.oninput = () => { P.shot.p[inp.dataset.s] = +inp.value; pn.querySelector(`[data-o="${inp.dataset.s}"]`).textContent = inp.value; sfx('tick', .4); });
+    pn.querySelector('.go').onclick = () => resume();
+  }
+  P.d.appendChild(pn);
+}
+function resume(){ P.wait = false; P.d.classList.remove('wait'); P.q('.panel')?.remove(); const b = P.film.beats[P.cur]; P.t = b._t0 + b._d + .001; if (P.audio) P.audio.currentTime = Math.min(P.t, P.audio.duration - .05); if (P.t >= P.total - .02) return end(); play(); }
+function end(){ pause(); const q = P.q; q('.sub').innerHTML = ''; bigPlay(false);
+  const b = q('.big'); b.innerHTML = `<div style="text-align:center;pointer-events:auto"><div style="font:800 clamp(26px,4vw,54px) Rubik;margin-bottom:18px">Глава ${P.film.n} пройдена ✓</div><button class="again" style="width:auto;height:auto;border-radius:14px;padding:12px 22px;font:700 16px Rubik">↺ Ещё раз</button> <button class="close" style="width:auto;height:auto;border-radius:14px;padding:12px 22px;font:700 16px Rubik">К задачам →</button>${nextBtn()}</div>`;
+  b.querySelector('.again').onclick = () => { b.innerHTML = ''; seek(0); play(); }; b.querySelector('.close').onclick = () => { const id = P.film.id; closeFilm(); window.dispatchEvent(new CustomEvent('cine-done', { detail:id })); };
+  const nb = b.querySelector('.next'); if (nb) nb.onclick = () => openFilm(nb.dataset.id).then(() => play());
+  sfx('ding'); }
+function nextBtn(){ const fs = FILMS(), i = fs.indexOf(P.film), n = fs[i + 1]; return n ? ` <button class="next" data-id="${n.id}" style="width:auto;height:auto;border-radius:14px;padding:12px 22px;font:700 16px Rubik">Следующая глава ▶</button>` : ''; }
+
+function disposeScene(sc){ sc.traverse(o => { o.geometry && o.geometry.dispose(); if (o.material){ (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { m.map && m.map.dispose(); m.dispose(); }); } }); }
+function resize(force){ const c = P.r.domElement, w = c.clientWidth, h = c.clientHeight; if (!w) return; if (force || c.width !== Math.round(w * P.r.getPixelRatio())){ P.r.setSize(w, h, false); P.composer.setSize(w, h); P.bloom.resolution.set(w/2, h/2); } if (P.shot){ P.shot.o.camera.aspect = w / h; P.shot.o.camera.updateProjectionMatrix(); } }
+
+function frame(now){
+  if (!P) return; P.raf = requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - P.last) / 1000); P.last = now;
+  if (P.playing){ if (P.audio && !P.audio.paused) P.t = P.audio.currentTime; else P.t += dt; }
+  const film = P.film, i = beatAt(P.t);
+  if (i !== P.cur) enterBeat(i);
+  const b = film.beats[i], k = clamp((P.t - b._t0) / b._d), q = P.q;
+  // interactive beats stop at their end
+  if ((b.ask || b.play) && P.playing && k > .97 && !P.wait){ P.t = b._t0 + b._d*.97; showPanel(b); }
+  if (P.playing && P.t >= P.total - .02 && !P.wait){ P.t = P.total - .02; end(); }
+  // timed events inside a beat
+  if (b.f && !P.fired.f && k >= (b.fAt ?? .18)){ P.fired.f = 1; const fm = q('.fm'); fm.style.opacity = ''; fm.classList.remove('slam'); void fm.offsetWidth; fm.classList.add('slam'); if (P.playing){ sfx(b.fSfx || 'boom', .8); P.shake = .18; } }
+  if (b.sfx && !P.fired.s && k >= (b.sfxAt ?? .05) && P.playing){ P.fired.s = 1; [].concat(b.sfx).forEach(s => sfx(s)); if (b.sfx === 'boom' || b.sfx === 'zap') P.shake = .2; }
+  if (b.recap){ const ds = q('.recap').children, n = ds.length; for (let j = 0; j < n; j++){ if (k > .05 + j * .8 / n && !ds[j].classList.contains('on')){ ds[j].classList.add('on'); if (P.playing) sfx('tick'); } } }
+  if (b.card){ const li = q('.cardh').querySelectorAll('li, .ft'), n = li.length; for (let j = 0; j < n; j++){ if (k > .08 + j * .78 / n && !li[j].classList.contains('on')){ li[j].classList.add('on'); if (P.playing) sfx('tick', .6); } } }
+  if (b.pulse && P.playing) padPulse(true);
+  // karaoke subtitles
+  if (P.subN){ const n = Math.floor(clamp(k * 1.08) * P.subN), ss = q('.sub').children; for (let j = 0; j < ss.length; j++){ const on = j < n; if (ss[j]._on !== on){ ss[j]._on = on; ss[j].className = on ? (j === n - 1 ? 'on hot' : 'on') : ''; } else if (on && j === n - 1 && ss[j].className !== 'on hot'){ ss[j].className = 'on hot'; } else if (j < n - 1 && ss[j].className === 'on hot') ss[j].className = 'on'; } }
+  // scene
+  const sh = P.shot; resize();
+  if (sh.sweep && sh.controls){ const [id, a, z] = sh.sweep, v = a + (z - a) * ease.inout(clamp(k * 1.15)); const c = sh.controls.find(c => c.id === id); sh.p[id] = c && c.step >= 1 ? Math.round(v / c.step) * c.step : v; }
+  if (P.playing || P.wait) P.shotT += dt;
+  sh.o.update(P.shotT, P.playing ? dt : dt * .25);
+  { const cam = sh.o.camera, c = P.r.domElement, w = c.clientWidth, h = c.clientHeight, want = b.card && w > 700 ? 1 : 0;
+    if (want && w){ cam.setViewOffset(w, h, w * .2, 0, w, h); } else if (cam.view && cam.view.enabled) cam.clearViewOffset(); }
+  P.shake *= .9; const fr = camAt(sh, b, k, P.shotT, P.shake > .01 ? P.shake : 0);
+  if (P.wait && b.play){ const ro = q('.panel .ro'); if (ro && sh.o.info){ const h = sh.o.info(); if (ro.dataset.h !== h){ ro.innerHTML = h; ro.dataset.h = h; } } }
+  P.rp.scene = sh.o.scene; P.rp.camera = sh.o.camera; P.bokeh.scene = sh.o.scene; P.bokeh.camera = sh.o.camera; P.bokeh.uniforms.focus.value = fr; P.bokeh.uniforms.aspect.value = sh.o.camera.aspect; P.composer.render();
+  // UI
+  q('.pg b').style.width = (P.t / P.total * 100) + '%';
+  const f = s => `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2, '0')}`; q('.tm').textContent = `${f(P.t)} / ${f(P.total)}`;
+}
+
+/* ======================= gallery (the «Кино» page) ======================= */
+export function galleryHTML(done){
+  return `<div class="cgal">${FILMS().map(f => `<button class="cfilm ${f.world}" data-film="${f.id}"><span class="n">${f.n}</span><b>${esc(f.title)}</b><small>${esc(f.en)}</small><em>${esc(f.hook)}</em><i>${Math.round(layoutLen(f) / 60 * 10) / 10} мин · ${f.beats.filter(b => b.ask).length} вопроса · ${f.beats.filter(b => b.play).length ? '🕹' : ''} ${done && done[f.id] ? '✓ просмотрено' : ''}</i></button>`).join('')}</div>`;
+}
+function layoutLen(f){ return f.beats.reduce((s, b) => s + beatLen(b) + BREAK, 0); }
+window.__cine = { get P(){ return P; }, seek:t => P && seek(t), play:() => play(), pause:() => pause(), open:openFilm };

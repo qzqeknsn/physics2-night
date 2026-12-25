@@ -47,7 +47,7 @@ coulomb(){
 
 gauss(){
   const {scene,camera}=base([0,2.5,8]);
-  const q=sph(.3,C.plus); scene.add(q); q.add(label('+'));
+  const q=sph(.3,C.plus); scene.add(q); const lp=label('+'), lm=label('−'); q.add(lp, lm);
   const shell=new THREE.Mesh(new THREE.SphereGeometry(1,32,16), new THREE.MeshStandardMaterial({color:C.blue,transparent:true,opacity:.15,side:THREE.DoubleSide}));
   const wire=new THREE.Mesh(new THREE.SphereGeometry(1,16,10), new THREE.MeshBasicMaterial({color:C.blue,wireframe:true,transparent:true,opacity:.35}));
   scene.add(shell, wire);
@@ -57,7 +57,7 @@ gauss(){
   return { scene, camera,
     controls:[{id:'R',label:'радиус «пузыря» R',min:.6,max:2.6,step:.05,v:1.3},{id:'q',label:'заряд внутри q, nC',min:-5,max:5,step:1,v:3}],
     update(t,dt,p){ shell.scale.setScalar(p.R); wire.scale.setScalar(p.R); arrows.rotation.y=t*.15; shell.rotation.y=wire.rotation.y=t*.1;
-      q.material.color.set(p.q>=0?C.plus:C.minus); arrows.visible=p.q!==0;
+      q.material.color.set(p.q>=0?C.plus:C.minus); lp.visible=p.q>=0; lm.visible=p.q<0; arrows.visible=p.q!==0;
       arrows.children.forEach((ar,i)=>{ const d=dirs[i]; if(p.q<0){ ar.setDirection(d.clone().negate()); ar.position.copy(d.clone().multiplyScalar(2.95)); } else { ar.setDirection(d); ar.position.copy(d.clone().multiplyScalar(.35)); } }); },
     info:p=>`Φ = q/ε₀ = <b>${fmt(p.q*1e-9/e0)} N·m²/C</b> — не зависит от R! А E на поверхности = kq/R² = ${fmt(k*Math.abs(p.q)*1e-9/p.R**2)} N/C` };
 },
