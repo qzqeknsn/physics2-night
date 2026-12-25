@@ -7,8 +7,9 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
-import { SCENES } from './scenes.js?v=1798180000';
-import { buildTaskScene, buildSpec } from './tscene.js?v=1798180000';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { SCENES } from './scenes.js?v=1798185000';
+import { buildTaskScene, buildSpec } from './tscene.js?v=1798185000';
 
 const FILMS = () => window.FILMS || [];
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
@@ -72,6 +73,13 @@ function pluck(m, when=0, v=.16){ if (!AU.on || !AU.ctx) return; const C = AU.ct
 function padChord(i){ const P = AU.pad; if (!P || P.chord === i) return; P.chord = i; { const ch = CHORDS[i % CHORDS.length]; [ch[0] + 12, ch[1] + 12, ch[2] + 12, ch[1] + 24].forEach((m, k) => pluck(m, k * .16, .5)); } const ch = CHORDS[i % CHORDS.length], t = AU.ctx.currentTime;
   P.voices.forEach(([o, k]) => o.frequency.setTargetAtTime(mtof(ch[k] - 12), t, .6)); P.sub.frequency.setTargetAtTime(mtof(ch[0] - 24), t, .3); }
 function padPulse(on){ const P = AU.pad; if (!P) return; const t = AU.ctx.currentTime; if (on && t - P.pulseT > .95){ P.pulseT = t; P.sg.gain.cancelScheduledValues(t); P.sg.gain.setValueAtTime(.0001, t); P.sg.gain.exponentialRampToValueAtTime(.32, t + .03); P.sg.gain.exponentialRampToValueAtTime(.0001, t + .55); } }
+/* drums: kick on the beat, hat on the off-beat — scheduled ahead on the audio clock (≈118 bpm) */
+const BPM = 118, SPB = 60 / BPM;
+function drumHit(kind, t, v){ const C = AU.ctx; if (kind === 'k'){ const o = C.createOscillator(), g = C.createGain(); o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(42, t + .22); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.9*v, t + .004); g.gain.exponentialRampToValueAtTime(.0001, t + .32); o.connect(g).connect(AU.mus); o.start(t); o.stop(t + .35); }
+  else { const n = C.createBufferSource(); n.buffer = AU.noise; const f = C.createBiquadFilter(), g = C.createGain(); f.type = 'highpass'; f.frequency.value = kind === 's' ? 1500 : 7000; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime((kind === 's' ? .5 : .22)*v, t + .002); g.gain.exponentialRampToValueAtTime(.0001, t + (kind === 's' ? .18 : .05)); n.connect(f).connect(g).connect(AU.mus); n.start(t, Math.random()); n.stop(t + .2); } }
+function drums(on, energy){ if (!AU.ctx || !AU.pad) return; const C = AU.ctx, P = AU.pad; if (!on || !AU.on){ P.nb = 0; return; }
+  if (!P.nb || P.nb < C.currentTime) P.nb = C.currentTime + .05;
+  while (P.nb < C.currentTime + .15){ const n = Math.round(P.nb / SPB * 2); drumHit('k', P.nb, .8); drumHit('h', P.nb + SPB/2, .7); if (energy > 1 && n % 4 === 2) drumHit('s', P.nb, .8); P.nb += SPB; } }
 function padStop(){ const P = AU.pad; if (!P) return; [...P.voices.map(v => v[0]), P.sub, P.lfo].forEach(o => { try { o.stop(); } catch(e) {} }); AU.pad = null; }
 
 /* ======================= VO storage (IndexedDB) ======================= */
@@ -138,7 +146,7 @@ let P = null; // current player state
 const CPS = 14; // RU narration speed, characters per second (≈ ElevenLabs default)
 const BREAK = 0.9; // seconds of <break> between beats in the VO script
 function beatLen(b){ const n = (b.vo || '').length; return Math.max(b.minD || 0, b.t === 'title' ? Math.max(4.2, n / CPS + 1.6) : Math.max(3.2, n / CPS + .7)); }
-export function voScript(film){ return film.beats.filter(b => b.vo).map(b => b.vo).join(`\n<break time="${BREAK}s" />\n`); }
+export function voScript(film){ return (film.voParas || film.beats.filter(b => b.vo).map(b => b.vo)).join(`\n<break time="${BREAK}s" />\n`); }
 
 function layout(film, voDur, vojson){
   // timeline is clock-driven; the voice is slaved to it: every beat owns an audio window [_a0, _a0+_al],
@@ -220,6 +228,18 @@ const CSS = `
 #cine .card ul{margin:0;padding:0}#cine .card .ft{margin-top:1.2vh;font-size:clamp(12px,1.05vw,15px);color:#3fd68a;font-weight:600;opacity:0}#cine .card .ft.on{animation:fin .5s forwards}
 #cine.hascard .cap{max-width:44vw}#cine.hascard .sub{left:4vw;transform:none;width:min(46vw,900px);text-align:left}
 @media (max-width:700px){#cine .card{left:3vw;right:3vw;width:auto;top:16vh;bottom:30vh}#cine.hascard .sub{left:3vw;width:94vw}}
+#cine .stamp{position:absolute;left:50%;top:40%;z-index:6;transform:translate(-50%,-50%) rotate(-6deg) scale(2.4);opacity:0;pointer-events:none;font:800 clamp(28px,6vw,96px)/1 Unbounded,Rubik;color:#111;background:#ffc94a;padding:.18em .45em;border-radius:.12em;box-shadow:0 0 80px rgba(255,201,74,.55),0 10px 0 rgba(0,0,0,.35);letter-spacing:-.01em;white-space:nowrap}
+#cine .stamp.red{background:#ff3d7f;color:#fff;box-shadow:0 0 90px rgba(255,61,127,.6),0 10px 0 rgba(0,0,0,.35)}#cine .stamp.blue{background:#4cc3ff;box-shadow:0 0 80px rgba(76,195,255,.55),0 10px 0 rgba(0,0,0,.35)}
+#cine .stamp.on{animation:stamp 1.5s cubic-bezier(.2,1.3,.3,1) forwards}
+@keyframes stamp{0%{opacity:0;transform:translate(-50%,-50%) rotate(-12deg) scale(2.6);filter:blur(8px)}14%{opacity:1;transform:translate(-50%,-50%) rotate(-6deg) scale(1);filter:none}22%{transform:translate(-50%,-50%) rotate(-5deg) scale(1.06)}72%{opacity:1;transform:translate(-50%,-50%) rotate(-6deg) scale(1)}100%{opacity:0;transform:translate(-50%,-160%) rotate(-10deg) scale(.7)}}
+#cine .hookbig{position:absolute;inset:0;z-index:5;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:.1em .3em;padding:0 8vw;text-align:center;pointer-events:none;font:800 clamp(28px,5.4vw,84px)/1.08 Unbounded,Rubik;color:#fff;text-shadow:0 0 30px rgba(0,0,0,.9),0 4px 0 rgba(0,0,0,.5);opacity:0}
+#cine .hookbig.on{opacity:1}#cine .hookbig span{display:inline-block;opacity:0;transform:scale(1.8);filter:blur(10px)}#cine .hookbig.on span{animation:hw .4s cubic-bezier(.2,1.4,.3,1) forwards}
+@keyframes hw{to{opacity:1;transform:none;filter:none}}
+#cine .sub s.key{font-size:1.18em;color:rgba(255,120,170,.55)}#cine .sub s.key.on{color:#ff3d7f}#cine .sub s.key.hot{color:#ffc94a;display:inline-block;animation:kp .35s cubic-bezier(.2,1.6,.3,1)}
+@keyframes kp{0%{transform:scale(1.6)}100%{transform:scale(1)}}
+#cine .glyph{position:absolute;z-index:5;pointer-events:none;font:800 clamp(40px,6vw,92px)/1 'Times New Roman',serif;font-style:italic;color:#fff;text-shadow:0 0 24px #4cc3ff,0 0 60px rgba(76,195,255,.7);animation:gl 1.5s cubic-bezier(.2,1.3,.3,1) forwards}
+@keyframes gl{0%{opacity:0;transform:scale(2.2) rotate(-8deg);filter:blur(8px)}15%{opacity:1;transform:scale(1);filter:none}70%{opacity:1}100%{opacity:0;transform:translateY(-40px) scale(.85)}}
+#cine .hookbig span{margin:0 .12em}
 #cine .vomsg{position:absolute;top:6vh;left:50%;transform:translateX(-50%);z-index:9;background:rgba(6,14,19,.92);border:1px solid #25404d;border-radius:12px;padding:10px 14px;font-size:13px;display:none}
 #cine .menu{position:absolute;right:2vw;bottom:56px;z-index:9;background:rgba(6,14,19,.96);border:1px solid #25404d;border-radius:14px;padding:12px;width:min(380px,90vw);display:none;font-size:13px;line-height:1.45}
 #cine .menu.on{display:block}#cine .menu button{display:block;width:100%;margin:6px 0;text-align:left;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#fff;border-radius:10px;padding:9px 11px;cursor:pointer;font:500 13px Rubik}
@@ -231,7 +251,7 @@ function hostEl(){
   let st = document.getElementById('cine-css'); if (!st){ st = document.createElement('style'); st.id = 'cine-css'; st.textContent = CSS; document.head.appendChild(st); }
   const d = document.createElement('div'); d.id = 'cine';
   d.innerHTML = `<canvas class="cv"></canvas><div class="vig"></div><div class="grain"></div><div class="lb t"></div><div class="lb b"></div><div class="dip"></div><div class="flash"></div>
-  <div class="ttl"></div><div class="cap"></div><div class="fm"></div><div class="recap"></div><div class="cardh"></div><div class="sub"></div>
+  <div class="ttl"></div><div class="cap"></div><div class="fm"></div><div class="recap"></div><div class="cardh"></div><div class="sub"></div><div class="stamp"></div><div class="hookbig"></div>
   <div class="top"><span class="tl"></span><span><button class="fs" title="Во весь экран">⛶</button> <button class="x" title="Закрыть (Esc)">✕</button></span></div>
   <div class="big"></div><div class="vomsg"></div>
   <div class="menu"></div>
@@ -250,11 +270,16 @@ export async function openFilm(id){
   const composer = new EffectComposer(r), rp = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera());
   const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .7, .45, .78);
   const bokeh = new BokehPass(new THREE.Scene(), new THREE.PerspectiveCamera(), { focus:9, aperture:.0009, maxblur:.006 });
-  composer.addPass(rp); composer.addPass(bokeh); composer.addPass(bloom); composer.addPass(new OutputPass());
-  P = { film, d, q, r, composer, rp, bloom, bokeh, t:0, playing:false, wait:false, cur:-1, shot:null, shotT:0, shake:0, audio:null, voURL:null, total:0, raf:0, last:performance.now(), fired:{} };
+  const rgb = new ShaderPass({ uniforms:{ tDiffuse:{ value:null }, amount:{ value:0 } }, vertexShader:'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader:'uniform sampler2D tDiffuse; uniform float amount; varying vec2 vUv; void main(){ vec2 d = (vUv - .5) * amount; vec4 c = texture2D(tDiffuse, vUv); gl_FragColor = vec4(texture2D(tDiffuse, vUv + d).r, c.g, texture2D(tDiffuse, vUv - d).b, c.a); }' });
+  composer.addPass(rp); composer.addPass(bokeh); composer.addPass(bloom); composer.addPass(rgb); composer.addPass(new OutputPass());
+  P = { film, d, q, r, composer, rp, bloom, bokeh, rgb, rgbA:0, punch:0, montage:[], line:-1, wf:{}, t:0, playing:false, wait:false, cur:-1, shot:null, shotT:0, shake:0, audio:null, voURL:null, total:0, raf:0, last:performance.now(), fired:{} };
   P.total = layout(film);
   q('.tl').textContent = `${film.world === 'E' ? 'ЭЛЕКТРИЧЕСТВО' : 'МАГНЕТИЗМ'} · ГЛАВА ${film.n}`;
   drawTicks();
+  { const pick = film.beats.filter(b => b.shot && (b.shot[0] === 'task' || b.shot[0] === 'spec' || b.shot[0] === 'scene') && !b.play && !b.ask);
+    const pri = b => (Array.isArray(b.cap) && b.cap[0] === 'EXAM TRAP' ? 0 : b.fPos === 'center' ? 1 : 2);
+    const seen = new Set(); pick.sort((a, b) => pri(a) - pri(b)).forEach(b => { const k = JSON.stringify(b.shot); if (seen.has(k) || seen.size >= 4) return; seen.add(k); const sh = buildShot(b, film); sh.beat = b; P.montage.push(sh); }); }
   wireUI();
   // voice: vo/<id>.mp3 next to the site, else the one the user loaded before
   // 1) the site's own voice + word timings (exact sync)  2) a file the user loaded  3) a bare vo/<id>.mp3
@@ -271,15 +296,38 @@ export function closeFilm(){
   if (!P) return; cancelAnimationFrame(P.raf); try { P.audio && P.audio.pause(); } catch(e) {}
   if (P.voURL && P.voURL.startsWith('blob:')) URL.revokeObjectURL(P.voURL);
   if (AU.mus) AU.mus.gain.setTargetAtTime(0, AU.ctx.currentTime, .2); setTimeout(padStop, 600);
-  try { P.r.dispose(); P.r.forceContextLoss(); } catch(e) {}
+  try { P.montage.forEach(m => disposeScene(m.o.scene)); P.r.dispose(); P.r.forceContextLoss(); } catch(e) {}
   P.d.remove(); document.removeEventListener('keydown', onKey); P = null;
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 }
 
 function setVO(url, stored, vj){
-  return new Promise(res => { const a = new Audio(); a.preload = 'auto'; a.src = url; a.onloadedmetadata = () => { P.audio = a; P.voURL = url; P.total = layout(P.film, a.duration, vj || null); drawTicks(); P.q('.vo').textContent = '🎙 Голос ✓'; res(true); };
-    a.onerror = () => res(false); a.onended = () => {}; });
+  return new Promise(res => { const a = new Audio(); a.preload = 'auto'; a.src = url; a.onloadedmetadata = () => { P.audio = a; P.voURL = url; P.total = layout(P.film, a.duration, vj || null); buildLines(P.synced && vj && vj.words, vj && vj.times); drawTicks(); P.q('.vo').textContent = '🎙 Голос ✓'; res(true); };
+    a.onerror = () => { P.lines = null; res(false); }; a.onended = () => {}; });
 }
+/* subtitles from real word timings: lines of ≤11 words, broken at sentence ends */
+const KEYW = /\d|ловушк|квадрат|ноль|нол[яюь]|максим|минимал|четыре|девять|двести|тысяч|перпендикул|наоборот|никогда|всегда|не зависит|резонанс|ЕДИНИЦ|НЕ\b|ТОЛЬКО|[А-ЯЁ]{4,}/;
+const GLYPH = [[/^эпсилон/,'ε₀'],[/^лямбд/,'λ'],[/^сигм/,'σ'],[/^омег/,'ω'],[/^тау\b/,'τ'],[/^дельт/,'Δ'],[/^мю\b/,'μ₀'],[/^ро\b|^ро,/,'ρ'],[/^пи\b/,'π'],[/^фи\b/,'Φ'],[/^тет/,'θ'],[/^капп/,'κ'],
+  [/^квадрат/,'x²'],[/^корен/,'√'],[/^синус/,'sin θ'],[/^косинус/,'cos θ'],[/^тангенс/,'tan φ'],[/^экспонент/,'e⁻ᵗᐟᵗ'],[/^вектор/,'→'],
+  [/^ньютон/,'N'],[/^кулон/,'C'],[/^вольт/,'V'],[/^ампер/,'A'],[/^тесл/,'T'],[/^фарад/,'F'],[/^генри/,'H'],[/^ом\b|^ома\b|^ом[,.!]/,'Ω'],[/^вебер/,'Wb'],[/^джоул/,'J'],[/^ватт/,'W'],[/^герц/,'Hz'],
+  [/^ноль\b|^ноль[,.!]|^нул/,'0'],[/^плюс/,'+'],[/^минус/,'−'],[/^перпендикул/,'⟂'],[/^параллельн/,'∥'],[/^бесконечн/,'∞']];
+const NUMW = { 'два':'2','двух':'2','три':'3','трёх':'3','четыре':'4','пять':'5','шесть':'6','семь':'7','восемь':'8','девять':'9','десять':'10','сорок':'40','пятьдесят':'50','сто':'100','двести':'200','тысяча':'1000' };
+function glyphFor(w, prev){ const t = w.toLowerCase().replace(/[«»"“”(),.!?…:;]/g, '');
+  if (/^раз[а]?$/.test(t) && prev && NUMW[prev.toLowerCase().replace(/[^а-яё]/g, '')]) return '×' + NUMW[prev.toLowerCase().replace(/[^а-яё]/g, '')];
+  for (const [re, g] of GLYPH) if (re.test(t)) return g; return null; }
+function popGlyph(g){ const d = document.createElement('div'); d.className = 'glyph'; d.textContent = g; const card = P.d.classList.contains('hascard');
+  d.style.left = (card ? 10 + Math.random() * 28 : 18 + Math.random() * 60) + '%'; d.style.top = (24 + Math.random() * 34) + '%'; P.d.appendChild(d); setTimeout(() => d.remove(), 1500); sfx('tick', .5); P.rgbA = Math.max(P.rgbA, .006); }
+const FWORD = /^(равн|делит|делён|умнож|корен|формул|квадрат|произведен|сумм|отношен)/i, TRAPW = /^(ловушк|подвох|берегись)/i;
+function onWord(j){ const b = P.film.beats[P.cur], w = P.words[j][0], lw = w.toLowerCase().replace(/[^а-яёa-z]/g, '');
+  if (P.mont){ const hb = P.q('.hookbig'); if (!hb.classList.contains('on')) hb.className = 'hookbig on'; const sp = document.createElement('span'); sp.textContent = w; hb.appendChild(sp); if (hb.children.length > 7) hb.firstChild.remove(); if (/[.!?…]$/.test(w)) setTimeout(() => { if (P && P.mont) hb.innerHTML = ''; }, 380); }
+  if (b.f && !P.fired.f && FWORD.test(lw)) fireFormula(b);
+  if (P.stampTxt === '⚠ ЛОВУШКА' && !P.fired.st && TRAPW.test(lw)) fireStamp();
+  const g = glyphFor(w, j ? P.words[j - 1][0] : ''); if (g && P.t - (P.lastGlyph || 0) > .45){ P.lastGlyph = P.t; popGlyph(g); } }
+function fireFormula(b){ P.fired.f = 1; const fm = P.q('.fm'); fm.style.opacity = ''; fm.classList.remove('slam'); void fm.offsetWidth; fm.classList.add('slam'); if (P.playing){ sfx(b.fSfx || 'boom', .8); P.shake = .18; P.rgbA = .01; } }
+function fireStamp(){ P.fired.st = 1; const st = P.q('.stamp'); st.textContent = P.stampTxt; st.className = 'stamp ' + P.stampCls; void st.offsetWidth; st.className = 'stamp on ' + P.stampCls; if (P.playing){ sfx('boom', .9); sfx('hit'); P.shake = .3; P.rgbA = .016; } }
+function buildLines(words, paraT){ P.lines = null; P.line = -1; if (!words || !words.length) return; const L = []; let cur = []; const starts = (paraT || []).map(t => t[0]).slice(1); let pi = 0;
+  words.forEach((w, i) => { while (pi < starts.length && w[1] >= starts[pi] - .05){ pi++; if (cur.length){ L.push(cur); cur = []; } } cur.push(i); const end = /[.!?…]$/.test(w[0]); if ((end && cur.length >= 4) || cur.length >= 11 || (/[,:—]$/.test(w[0]) && cur.length >= 8)){ L.push(cur); cur = []; } });
+  if (cur.length) L.push(cur); P.words = words; P.lines = L.map(ix => ({ ix, t0:words[ix[0]][1], t1:words[ix[ix.length - 1]][2] })); }
 function drawTicks(){ const pg = P.q('.pg'); pg.querySelectorAll('u').forEach(u => u.remove()); P.film.beats.forEach(b => { if (b.t === 'title' && !b._i) return; const u = document.createElement('u'); if (b.ask || b.play) u.className = 'q'; u.style.left = (b._t0 / P.total * 100) + '%'; pg.appendChild(u); }); }
 
 function wireUI(){
@@ -327,7 +375,7 @@ function play(){
 function pause(){ if (!P) return; P.playing = false; P.d.classList.add('paused'); P.q('.pp').textContent = '▶'; if (P.audio) P.audio.pause(); if (AU.mus) AU.mus.gain.setTargetAtTime(AU.on ? musLevel()*.45 : 0, AU.ctx.currentTime, .4); }
 function toggle(){ P.playing ? pause() : play(); }
 function jump(dir){ const bs = P.film.beats; let i = P.cur + dir; if (dir < 0 && P.t - bs[P.cur]._t0 > 1.5) i = P.cur; i = clamp(i, 0, bs.length - 1); seek(bs[i]._t0 + .01); }
-function seek(t){ P.t = clamp(t, 0, P.total - .01); P.wait = false; P.d.classList.remove('wait'); P.q('.panel')?.remove(); if (P.audio) P.audio.pause(); P.cur = -1; P.fired = {}; }
+function seek(t){ P.t = clamp(t, 0, P.total - .01); P.wait = false; P.d.classList.remove('wait'); P.q('.panel')?.remove(); if (P.audio) P.audio.pause(); P.cur = -1; P.fired = {}; P.wf = {}; P.line = -1; }
 
 function beatAt(t){ const bs = P.film.beats; for (let i = bs.length - 1; i >= 0; i--) if (t >= bs[i]._t0) return i; return 0; }
 
@@ -338,16 +386,26 @@ function enterBeat(i){
   if (!P.shot || P.shot.key !== key){
     if (P.shot && P.shot.o.scene) disposeScene(P.shot.o.scene);
     P.shot = buildShot(b, film); P.shotT = 0; resize(true);
-    if (prev && P.playing){ q('.flash').classList.remove('go'); void q('.flash').offsetWidth; q('.flash').classList.add('go'); sfx('whoosh'); q('canvas.cv').style.filter = 'blur(6px) brightness(1.3)'; setTimeout(() => P && (P.q('canvas.cv').style.filter = ''), 220); }
+    if (prev && P.playing){ P.rgbA = .009; q('.flash').classList.remove('go'); void q('.flash').offsetWidth; q('.flash').classList.add('go'); sfx('whoosh'); q('canvas.cv').style.filter = 'blur(6px) brightness(1.3)'; setTimeout(() => P && (P.q('canvas.cv').style.filter = ''), 220); }
   } else if (P.playing && prev) sfx('whoosh', .45);
   if (b.shot && b.shot[0] === 'scene' && b.shot[2]) Object.assign(P.shot.p, b.shot[2]);
   P.shot.sweep = b.shot && b.shot[3] || null;
   if (AU.pad) padChord(b.chord ?? Math.floor(i / 2));
   // title
   const ttl = q('.ttl');
+  { const core = film.beats.filter(x => !x.t && !x.card && !x.recap && !(x.ask && x._i > film.beats.findIndex(y => y.ch === 'НА ЭКЗАМЕНЕ'))), ci = core.indexOf(b);
+    q('.tl').textContent = `${film.world === 'E' ? 'ЭЛЕКТРИЧЕСТВО' : 'МАГНЕТИЗМ'} · ГЛАВА ${film.n}` + (ci >= 0 ? ` · ИДЕЯ ${ci + 1}/${core.length}` : b.card || b.ch ? ' · НА ЭКЗАМЕНЕ' : ''); }
+  const trap = Array.isArray(b.cap) && b.cap[0] === 'EXAM TRAP';
+  P.stampTxt = trap ? '⚠ ЛОВУШКА' : b.ch === 'НА ЭКЗАМЕНЕ' ? 'ЭТО БУДЕТ В БИЛЕТЕ' : b.play ? 'ТВОЯ ОЧЕРЕДЬ' : b.ask ? 'ПРОВЕРЬ СЕБЯ' : b.recap ? 'ЗАПОМНИ' : b.fPos === 'center' ? 'ГЛАВНАЯ ФОРМУЛА' : (b.card && /^ЗАДАЧА/.test(b.card.k) && !/^ЗАДАЧА/.test(prev?.card?.k || '')) ? 'ЗАДАЧА ИЗ БИЛЕТА' : '';
+  P.stampCls = trap ? 'red' : b.ask || b.play ? 'blue' : '';
+  q('.stamp').className = 'stamp'; q('.hookbig').className = 'hookbig';
+  P.energy = trap || b.fPos === 'center' || b.ch ? 2 : 1;
   if (b.t === 'title'){ const words = b.ru.split(' ');
     ttl.innerHTML = `<div class="ch">${esc(b.ch || 'ГЛАВА ' + film.n)}</div><h1>${words.map((w, k) => `<span style="animation-delay:${.35 + k*.09}s">${esc(w)}</span>`).join(' ')}</h1><div class="en">${esc(b.en || '')}</div>${b.hook ? `<div class="hook">${esc(b.hook)}</div>` : ''}`;
-    ttl.classList.remove('on'); void ttl.offsetWidth; ttl.classList.add('on'); if (P.playing){ sfx('riser', 1.1); setTimeout(() => { sfx('boom'); P && (P.shake = .25); }, 1100); }
+    ttl.classList.remove('on'); P.titleShown = false;
+    if (i === 0 && P.montage.length && b.hook && P.lines && P.audio){ q('.hookbig').innerHTML = ''; }
+    else if (i === 0 && P.montage.length && b.hook){ const hb = q('.hookbig'); hb.innerHTML = b.hook.split(' ').map((w, k) => `<span style="animation-delay:${.15 + k * .12}s">${esc(w)}</span>`).join(' '); void hb.offsetWidth; hb.className = 'hookbig on'; }
+    else { void ttl.offsetWidth; ttl.classList.add('on'); P.titleShown = true; if (P.playing){ sfx('riser', 1.1); setTimeout(() => { sfx('boom'); P && (P.shake = .25, P.rgbA = .012); }, 1100); } }
   } else ttl.classList.remove('on');
   // caption
   const cap = q('.cap');
@@ -363,7 +421,7 @@ function enterBeat(i){
   const ch = q('.cardh'); ch.innerHTML = b.card ? `<div class="card"><div class="k">${esc(b.card.k)}</div><h4>${esc(b.card.h)}</h4><ul>${b.card.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${b.card.foot ? `<div class="ft">${esc(b.card.foot)}</div>` : ''}</div>` : '';
   P.d.classList.toggle('hascard', !!b.card);
   // subtitles
-  const sub = q('.sub'); const ws = (b._sub || b.vo || '').split(/\s+/).filter(Boolean); sub.innerHTML = b.t === 'title' ? '' : ws.map(w => `<s>${esc(w)}</s>`).join(' '); P.subN = ws.length;
+  const sub = q('.sub'); if (P.lines && P.audio){ P.subN = 0; } else { const ws = (b._sub || b.vo || '').split(/\s+/).filter(Boolean); sub.innerHTML = b.t === 'title' ? '' : ws.map(w => `<s>${esc(w)}</s>`).join(' '); P.subN = ws.length; }
   P.q('.panel')?.remove();
 }
 
@@ -399,7 +457,7 @@ function frame(now){
   if (P.playing) P.t += dt;
   const film = P.film, i = beatAt(P.t);
   if (i !== P.cur) enterBeat(i);
-  const b = film.beats[i], k = clamp((P.t - b._t0) / b._d), q = P.q;
+  const b = film.beats[i], k = clamp((P.t - b._t0) / b._d), q = P.q, vk = b._al && P.audio ? clamp((P.t - b._t0) / b._al) : k;
   if (P.audio){ const a = P.audio, loc = P.t - b._t0;               // voice follows the timeline; waits during holds
     if (P.playing && !P.wait && loc < b._al - .03){ const want = b._a0 + loc; if (a.paused){ a.currentTime = want; a.play().catch(() => {}); } else if (Math.abs(a.currentTime - want) > .3) a.currentTime = want; }
     else if (!a.paused) a.pause(); }
@@ -407,21 +465,37 @@ function frame(now){
   if ((b.ask || b.play) && P.playing && k > .97 && !P.wait){ P.t = b._t0 + b._d*.97; showPanel(b); }
   if (P.playing && P.t >= P.total - .02 && !P.wait){ P.t = P.total - .02; end(); }
   // timed events inside a beat
-  if (b.f && !P.fired.f && k >= (b.fAt ?? .18)){ P.fired.f = 1; const fm = q('.fm'); fm.style.opacity = ''; fm.classList.remove('slam'); void fm.offsetWidth; fm.classList.add('slam'); if (P.playing){ sfx(b.fSfx || 'boom', .8); P.shake = .18; } }
+  if (b.f && !P.fired.f && vk >= (P.lines && P.audio ? .6 : (b.fAt ?? .18))) fireFormula(b);   // with voice: on the formula words (onWord), at the latest at 60%
   if (b.sfx && !P.fired.s && k >= (b.sfxAt ?? .05) && P.playing){ P.fired.s = 1; [].concat(b.sfx).forEach(s => sfx(s)); if (b.sfx === 'boom' || b.sfx === 'zap') P.shake = .2; }
-  if (b.recap){ const ds = q('.recap').children, n = ds.length; for (let j = 0; j < n; j++){ if (k > .05 + j * .8 / n && !ds[j].classList.contains('on')){ ds[j].classList.add('on'); if (P.playing) sfx('tick'); } } }
-  if (b.card){ const li = q('.cardh').querySelectorAll('li, .ft'), n = li.length; for (let j = 0; j < n; j++){ if (k > .08 + j * .78 / n && !li[j].classList.contains('on')){ li[j].classList.add('on'); if (P.playing) sfx('tick', .6); } } }
+  if (b.recap){ const ds = q('.recap').children, n = ds.length; for (let j = 0; j < n; j++){ if (vk > .05 + j * .85 / n && !ds[j].classList.contains('on')){ ds[j].classList.add('on'); if (P.playing) sfx('tick'); } } }
+  if (b.card){ const li = q('.cardh').querySelectorAll('li, .ft'), n = li.length; for (let j = 0; j < n; j++){ if ((P.audio ? Math.max(vk * .9, k) : k) > .08 + j * .78 / n && !li[j].classList.contains('on')){ li[j].classList.add('on'); if (P.playing) sfx('tick', .6); } } }
   if (b.pulse && P.playing) padPulse(true);
+  drums(P.playing && !P.wait && i > 0, P.energy);
+  // stamp (re-hook) slams in shortly after the beat starts
+  if (P.stampTxt && !P.fired.st && (P.playing || P.wait) && (P.stampTxt === '⚠ ЛОВУШКА' && P.lines && P.audio ? vk > .5 : P.t - b._t0 > .25)) fireStamp();
+  // cold open: rapid montage under the hook question, then the title reveal
+  const mont = i === 0 && b.t === 'title' && P.montage.length && !P.titleShown; P.mont = mont;
+  if (i === 0 && b.t === 'title' && P.montage.length && !P.titleShown && k >= .58){ P.titleShown = true; q('.hookbig').className = 'hookbig'; const ttl = q('.ttl'); void ttl.offsetWidth; ttl.classList.add('on'); if (P.playing){ sfx('boom'); sfx('whoosh'); P.shake = .3; P.rgbA = .02; q('.flash').classList.remove('go'); void q('.flash').offsetWidth; q('.flash').classList.add('go'); } }
   // karaoke subtitles
+  if (P.lines && P.audio){ const a = P.audio, at = !a.paused ? a.currentTime : b._a0 + clamp(P.t - b._t0, 0, b._al); let li = P.line;
+    if (li < 0 || at < P.lines[li].t0 - .05 || (li < P.lines.length - 1 && at >= P.lines[li + 1].t0 - .05)){ li = P.lines.findIndex((l, j) => at < (P.lines[j + 1]?.t0 ?? 1e9) - .05); if (li < 0) li = P.lines.length - 1; }
+    const sub = q('.sub'); if (li !== P.line){ P.line = li; sub.innerHTML = P.lines[li].ix.map(j => `<s data-j="${j}"${KEYW.test(P.words[j][0]) ? ' class="key"' : ''}>${esc(P.words[j][0])}</s>`).join(' '); }
+    for (const el of sub.children){ const w = P.words[+el.dataset.j], on = at >= w[1] - .03, hot = on && at < w[2] + .12, key = KEYW.test(w[0]); const c = (key ? 'key ' : '') + (on ? 'on' : '') + (hot ? ' hot' : '');
+      if (on && !P.wf[+el.dataset.j] && P.playing){ P.wf[+el.dataset.j] = 1; if (at - w[1] < .4) onWord(+el.dataset.j); }
+      if (el.className !== c){ if (hot && key && !el._p){ el._p = 1; P.punch = .05; } el.className = c; } } }
   if (P.subN){ const kk = b._al ? clamp((P.t - b._t0) / b._al) : k; const n = Math.floor(clamp(kk * 1.04) * P.subN), ss = q('.sub').children; for (let j = 0; j < ss.length; j++){ const on = j < n; if (ss[j]._on !== on){ ss[j]._on = on; ss[j].className = on ? (j === n - 1 ? 'on hot' : 'on') : ''; } else if (on && j === n - 1 && ss[j].className !== 'on hot'){ ss[j].className = 'on hot'; } else if (j < n - 1 && ss[j].className === 'on hot') ss[j].className = 'on'; } }
   // scene
-  const sh = P.shot; resize();
-  if (sh.sweep && sh.controls){ const [id, a, z] = sh.sweep, v = a + (z - a) * ease.inout(clamp(k * 1.15)); const c = sh.controls.find(c => c.id === id); sh.p[id] = c && c.step >= 1 ? Math.round(v / c.step) * c.step : v; }
+  const sh = mont ? P.montage[Math.floor((P.t - b._t0) / .85) % P.montage.length] : P.shot; resize();
+  if (mont){ const mi = Math.floor((P.t - b._t0) / .85); if (mi !== P.lastMi){ P.lastMi = mi; if (P.playing){ sfx('whoosh', .8); sfx('hit', .6); P.rgbA = .014; P.shake = .15; } if (P.playing) { q('.flash').classList.remove('go'); void q('.flash').offsetWidth; q('.flash').classList.add('go'); } } }
+  if (sh.sweep && sh.controls){ const [id, a, z] = sh.sweep, v = a + (z - a) * ease.inout(clamp(vk * 1.1)); const c = sh.controls.find(c => c.id === id); sh.p[id] = c && c.step >= 1 ? Math.round(v / c.step) * c.step : v; }
   if (P.playing || P.wait) P.shotT += dt;
   sh.o.update(P.shotT, P.playing ? dt : dt * .25);
+  if (mont) sh.o.camera.aspect = P.r.domElement.clientWidth / Math.max(1, P.r.domElement.clientHeight), sh.o.camera.updateProjectionMatrix();
   { const cam = sh.o.camera, c = P.r.domElement, w = c.clientWidth, h = c.clientHeight, want = b.card && w > 700 ? 1 : 0;
     if (want && w){ cam.setViewOffset(w, h, w * .2, 0, w, h); } else if (cam.view && cam.view.enabled) cam.clearViewOffset(); }
-  P.shake *= .9; const fr = camAt(sh, b, k, P.shotT, P.shake > .01 ? P.shake : 0);
+  P.shake *= .9; const fr = camAt(sh, mont ? { _i:(P.lastMi || 0) + 1, cam:'push' } : b, mont ? ((P.t - b._t0) % .85) / .85 : k, mont ? 2 : P.shotT, P.shake > .01 ? P.shake : 0);
+  P.punch *= .88; if (P.punch > .002){ const c = sh.o.camera; c.position.lerp(sh.target, P.punch); }
+  P.rgbA *= .9; P.rgb.uniforms.amount.value = P.rgbA + (P.playing ? .0012 : 0);
   if (P.wait && b.play){ const ro = q('.panel .ro'); if (ro && sh.o.info){ const h = sh.o.info(); if (ro.dataset.h !== h){ ro.innerHTML = h; ro.dataset.h = h; } } }
   P.rp.scene = sh.o.scene; P.rp.camera = sh.o.camera; P.bokeh.scene = sh.o.scene; P.bokeh.camera = sh.o.camera; P.bokeh.uniforms.focus.value = fr; P.bokeh.uniforms.aspect.value = sh.o.camera.aspect; P.composer.render();
   // UI

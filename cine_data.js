@@ -568,3 +568,10 @@ window.mapVO = function(film, vo, dur){
   if (out.length !== bs.length) return null;
   return out.map(([b, a, e, txt], k) => ({ t0: k ? Math.max(0, a - .12) : 0, text: txt, end: e })).map((o, k, arr) => ({ ...o, d: (k < arr.length - 1 ? arr[k + 1].t0 : Math.max(dur, o.end) + 1.2) - o.t0 }));
 };
+
+/* ===== the user's narration replaces the draft text on every beat (subtitles, copy-to-ElevenLabs) ===== */
+(function(){ const V = window.VO_TEXT || {};
+  (window.FILMS || []).forEach(f => { const ps = V[f.id]; if (!ps) return; let c = 0; const times = ps.map(p => { const a = c; c += p.length + 14; return [a / 14, (a + p.length) / 14]; });
+    const m = window.mapVO(f, { paras:ps, times }, c / 14); if (!m) { console.warn('VO_TEXT mapping failed', f.id); return; }
+    f.beats.forEach((b, i) => { b.vo = m[i].text; }); f.voParas = ps; });
+})();
