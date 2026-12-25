@@ -539,6 +539,7 @@ window.FILMS = [
 /* ===== voice sync: vo/<id>.json = { paras:[text…], times:[[start,end]…] } → beat timings + subtitles that match the real voice ===== */
 window.mapVO = function(film, vo, dur){
   const bs = film.beats, P = vo.paras, T = vo.times; if (!P || !T || P.length !== T.length) return null;
+  if ((film.formula || film.mega) && P.length === bs.length) return bs.map((b, i) => ({ t0: i ? Math.max(0, T[i][0] - .12) : 0, text: P[i], end: T[i][1] })).map((o, k, arr) => ({ ...o, d: (k < arr.length - 1 ? arr[k + 1].t0 : Math.max(dur, o.end) + 1.2) - o.t0 }));   /* formula films: one paragraph per beat */
   const ex = bs.findIndex(b => b.t === 'title' && b.ch === 'НА ЭКЗАМЕНЕ'), rc = bs.findIndex(b => b.recap);
   if (ex < 0 || rc < 0) return null;
   const nCore = ex, groups = []; // [beatIdx[], paraIdx[]]

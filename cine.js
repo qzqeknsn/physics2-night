@@ -8,9 +8,9 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { SCENES } from './scenes.js?v=1798310000';
-import { buildTaskScene, buildSpec } from './tscene.js?v=1798310000';
-import { buildTeardown } from './teardown.js?v=1798310000';
+import { SCENES } from './scenes.js?v=1798320000';
+import { buildTaskScene, buildSpec } from './tscene.js?v=1798320000';
+import { buildTeardown } from './teardown.js?v=1798320000';
 
 const FILMS = () => window.FILMS || [];
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
@@ -398,7 +398,7 @@ function hostEl(){
 }
 
 export async function openFilm(id){
-  const film = [...FILMS(), ...(window.FFILMS || [])].find(f => f.id === id); if (!film) return;
+  const film = [...FILMS(), ...(window.FFILMS || []), ...(window.MEGA ? [window.MEGA] : [])].find(f => f.id === id); if (!film) return;
   closeFilm();
   const d = hostEl(), q = s => d.querySelector(s);
   const canvas = q('canvas.cv');
@@ -670,7 +670,7 @@ function end(){ pause(); const q = P.q; q('.sub').innerHTML = ''; bigPlay(false)
   b.querySelector('.again').onclick = () => { b.innerHTML = ''; seek(0); play(); }; b.querySelector('.close').onclick = () => { const id = P.film.id; closeFilm(); window.dispatchEvent(new CustomEvent('cine-done', { detail:id })); };
   const nb = b.querySelector('.next'); if (nb) nb.onclick = () => openFilm(nb.dataset.id).then(() => play());
   sfx('ding'); }
-function nextBtn(){ if (P.film.formula) return ` <button class="next" data-id="${P.film.ch}" style="width:auto;height:auto;border-radius:14px;padding:12px 22px;font:700 16px Rubik">◀ К фильму главы</button>`; const fs = FILMS(), i = fs.indexOf(P.film), n = fs[i + 1]; return n ? ` <button class="next" data-id="${n.id}" style="width:auto;height:auto;border-radius:14px;padding:12px 22px;font:700 16px Rubik">Следующая глава ▶</button>` : ''; }
+function nextBtn(){ if (P.film.mega) return ''; if (P.film.formula) return ` <button class="next" data-id="${P.film.ch}" style="width:auto;height:auto;border-radius:14px;padding:12px 22px;font:700 16px Rubik">◀ К фильму главы</button>`; const fs = FILMS(), i = fs.indexOf(P.film), n = fs[i + 1]; return n ? ` <button class="next" data-id="${n.id}" style="width:auto;height:auto;border-radius:14px;padding:12px 22px;font:700 16px Rubik">Следующая глава ▶</button>` : ''; }
 
 function tearSfx(e){ if (e === 'clank') sfx('clank', .55); else if (e === 'click') sfx('click', .5); else if (e === 'focus'){ sfx('zoom', .35); P.rgbA = Math.max(P.rgbA, .005); } else if (e === 'runOn') whirr(true); else if (e === 'runOff') whirr(false); }
 function whirr(on){ if (P.whirr){ const w = P.whirr; P.whirr = null; try { w.g.gain.setTargetAtTime(0, AU.ctx.currentTime, .25); setTimeout(() => { try { w.s.stop(); } catch(e) {} }, 900); } catch(e) {} }
@@ -727,7 +727,7 @@ function frame(now){
   if (P.playing || P.wait) P.shotT += dt;
   if (sh.o.tear && !mont){ const ev = sh.o.tear(k, P.t); if (P.playing) ev.forEach(tearSfx); sh.target.copy(sh.o.focus); sh.sph.radius = sh.baseR * sh.o.focusR; }
   tearCallout(sh, mont);
-  { const calm = b.card || b.play || b.recap || b.t === 'title' || (b.ask && P.wait) || mont || sh.o.tear; const cutEvery = 4 * SPB;
+  { const calm = b.card || b.play || b.recap || b.t === 'title' || (b.ask && P.wait) || mont || sh.o.tear || P.film.mega;   /* one clean shot per idea, no re-angles of the same scene */ const cutEvery = 4 * SPB;
     const ai = calm ? 0 : Math.floor(P.shotT / cutEvery); if (ai !== sh.ai){ if (sh.ai !== undefined && P.playing && ai){ P.rgbA = Math.max(P.rgbA, .01); } sh.ai = ai; }
     sh.aiT = P.shotT - ai * cutEvery; }
   if (sh.env && P.playing){ sh.env.tick(dt); sh.env.mech?.forEach(f => f(P.shotT)); }
