@@ -9,7 +9,7 @@ const eBack = x => { const c = 1.4; return 1 + (c + 1) * Math.pow(x - 1, 3) + c 
 const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color:c, roughness:.42, metalness:.35, side:THREE.DoubleSide, ...o });
 const G = (geo, c, o) => new THREE.Mesh(geo, M(c, o));
 const alongX = m => (m.rotation.z = Math.PI / 2, m);
-function letter(s, color = '#fff', h = .5){ const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+function letter(s, color = '#fff', h = .5){ const c = document.createElement('canvas'); c.width = c.height = 256; c.getContext('2d').scale(2, 2); const x = c.getContext('2d');
   x.font = '900 100px Rubik, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 12; x.strokeStyle = 'rgba(8,12,20,.9)'; x.strokeText(s, 64, 68); x.fillStyle = color; x.fillText(s, 64, 68);
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:new THREE.CanvasTexture(c), transparent:true, depthTest:false })); sp.scale.set(h, h, h); sp.renderOrder = 5; return sp; }
 function arcBand(rIn, rOut, a0, a1, depth){ const s = new THREE.Shape(); s.absarc(0, 0, rOut, a0, a1, false); s.lineTo(Math.cos(a1) * rIn, Math.sin(a1) * rIn); s.absarc(0, 0, rIn, a1, a0, true); s.closePath();

@@ -8,9 +8,9 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { SCENES } from './scenes.js?v=1798240000';
-import { buildTaskScene, buildSpec } from './tscene.js?v=1798240000';
-import { buildTeardown } from './teardown.js?v=1798240000';
+import { SCENES } from './scenes.js?v=1798250000';
+import { buildTaskScene, buildSpec } from './tscene.js?v=1798250000';
+import { buildTeardown } from './teardown.js?v=1798250000';
 
 const FILMS = () => window.FILMS || [];
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
@@ -273,7 +273,7 @@ const CSS = `
 #cine .lb{position:absolute;left:0;right:0;height:9vh;background:#000;z-index:3;transition:height .9s cubic-bezier(.2,.8,.2,1)}#cine .lb.t{top:0}#cine .lb.b{bottom:0}
 #cine.open .lb{height:6.5vh}
 #cine .vig{position:absolute;inset:0;z-index:2;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.75) 100%)}
-#cine .grain{position:absolute;inset:-50%;z-index:2;pointer-events:none;opacity:.07;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");animation:gr 1s steps(6) infinite}
+#cine .grain{position:absolute;inset:-50%;z-index:2;pointer-events:none;opacity:.025;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");animation:gr 1s steps(6) infinite}
 @keyframes gr{0%{transform:translate(0,0)}20%{transform:translate(-5%,3%)}40%{transform:translate(4%,-4%)}60%{transform:translate(-3%,5%)}80%{transform:translate(5%,2%)}100%{transform:translate(0,0)}}
 #cine .flash{position:absolute;inset:0;z-index:6;background:radial-gradient(ellipse at center,#bfe3ff 0%,#7fb6e0 60%,#3d6a8f 100%);opacity:0;pointer-events:none}
 #cine .flash.go{animation:fl .7s ease-out}@keyframes fl{0%{opacity:.16}100%{opacity:0}}
@@ -390,13 +390,14 @@ export async function openFilm(id){
   const d = hostEl(), q = s => d.querySelector(s);
   const canvas = q('canvas.cv');
   let r; try { r = new THREE.WebGLRenderer({ canvas, antialias:true, powerPreference:'high-performance' }); } catch(e) { d.innerHTML = '<div style="padding:40px">3D недоступно в этом браузере.</div>'; return; }
-  r.setPixelRatio(Math.min(1.75, devicePixelRatio)); r.setClearColor(0x151c2b); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
-  const composer = new EffectComposer(r), rp = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera());
-  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .45, .5, .85);
+  r.setPixelRatio(Math.min(2, Math.max(1.5, devicePixelRatio)));   // sharp on Retina, supersampled on 1x screens r.setClearColor(0x151c2b); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
+  const rt = new THREE.WebGLRenderTarget(1, 1, { type:THREE.HalfFloatType, samples:4 });   // MSAA inside the post chain (antialias:true does not reach it)
+  const composer = new EffectComposer(r, rt), rp = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera());
+  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .3, .35, .9);
   const bokeh = new BokehPass(new THREE.Scene(), new THREE.PerspectiveCamera(), { focus:9, aperture:.0009, maxblur:.006 });
   const rgb = new ShaderPass({ uniforms:{ tDiffuse:{ value:null }, amount:{ value:0 } }, vertexShader:'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader:'uniform sampler2D tDiffuse; uniform float amount; varying vec2 vUv; void main(){ vec2 d = (vUv - .5) * amount; vec4 c = texture2D(tDiffuse, vUv); gl_FragColor = vec4(texture2D(tDiffuse, vUv + d).r, c.g, texture2D(tDiffuse, vUv - d).b, c.a); }' });
-  composer.addPass(rp); composer.addPass(bokeh); composer.addPass(bloom); composer.addPass(rgb); composer.addPass(new OutputPass());
+  composer.addPass(rp); composer.addPass(bloom);   // no depth-of-field blur: everything stays sharp composer.addPass(rgb); composer.addPass(new OutputPass());
   P = { film, d, q, r, composer, rp, bloom, bokeh, rgb, rgbA:0, punch:0, montage:[], line:-1, wf:{}, t:0, playing:false, wait:false, cur:-1, shot:null, shotT:0, shake:0, audio:null, voURL:null, total:0, raf:0, last:performance.now(), fired:{} };
   P.total = layout(film);
   q('.tl').textContent = `${film.world === 'E' ? 'ЭЛЕКТРИЧЕСТВО' : 'МАГНЕТИЗМ'} · ГЛАВА ${film.n}`;
@@ -532,7 +533,7 @@ function enterBeat(i){ if (P) P.prevFOn = !!(P.fired && P.fired.f) && P.cur >= 0
   if (!P.shot || P.shot.key !== key){
     if (P.shot && P.shot.o.scene) disposeScene(P.shot.o.scene); whirr(false);
     P.shot = buildShot(b, film); P.shotT = 0; resize(true);
-    if (prev && P.playing){ P.rgbA = .009; softFlash(); sfx('whoosh'); q('canvas.cv').style.filter = 'blur(4px)'; setTimeout(() => P && (P.q('canvas.cv').style.filter = ''), 220); }
+    if (prev && P.playing){ P.rgbA = .009; softFlash(); sfx('whoosh');  }
   } else if (P.playing && prev) sfx('whoosh', .45);
   if (b.shot && b.shot[0] === 'scene' && b.shot[2]) Object.assign(P.shot.p, b.shot[2]);
   P.shot.sweep = b.shot && b.shot[3] || null;
@@ -663,7 +664,7 @@ function frame(now){
     if (want && w){ cam.setViewOffset(w, h, w * .2, 0, w, h); } else if (cam.view && cam.view.enabled) cam.clearViewOffset(); }
   P.shake *= .9; const fr = camAt(sh, mont ? { _i:(P.lastMi || 0) + 1, cam:'push' } : b, mont ? ((P.t - b._t0) % .85) / .85 : k, mont ? 2 : P.shotT, P.shake > .01 ? P.shake : 0);
   P.punch *= .88; if (P.punch > .002){ const c = sh.o.camera; c.position.lerp(sh.target, P.punch); }
-  P.rgbA *= .9; P.rgb.uniforms.amount.value = Math.min(P.rgbA * .5, .006) + (P.playing ? .0008 : 0);
+  P.rgbA *= .9; P.rgb.uniforms.amount.value = Math.min(P.rgbA * .35, .004);   // colour split only for a moment on a cut, never a constant smear
   if (P.wait && b.play){ const ro = q('.panel .ro'); if (ro && sh.o.info){ const h = sh.o.info(); if (ro.dataset.h !== h){ ro.innerHTML = h; ro.dataset.h = h; } } }
   P.rp.scene = sh.o.scene; P.rp.camera = sh.o.camera; P.bokeh.scene = sh.o.scene; P.bokeh.camera = sh.o.camera; P.bokeh.uniforms.focus.value = fr; P.bokeh.uniforms.aspect.value = sh.o.camera.aspect; P.composer.render();
   // UI
