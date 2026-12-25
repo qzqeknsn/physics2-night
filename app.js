@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { SCENES, makeMap, fmt } from './scenes.js?v=1798152000';
+import { SCENES, makeMap, fmt } from './scenes.js?v=1798161000';
+import { buildTaskScene, TIP3D } from './tscene.js?v=1798161000';
 {
 const L = window.LEVELS, MCQ = window.MCQ, TH = window.THEORY;
 const $ = id => document.getElementById(id);
@@ -85,7 +86,7 @@ function mountStage(host, name, keep){
   const canvas = host.querySelector('canvas');
   let r; try { r = new THREE.WebGLRenderer({ canvas, antialias: true }); } catch(e) { host.innerHTML = '<div class="readout">3D недоступно в этом браузере.</div>'; if (!keep) stage = null; return null; }
   r.setPixelRatio(Math.min(2, devicePixelRatio)); r.setClearColor(0x081015);
-  const obj = SCENES[name](); const p = {};
+  const obj = typeof name === 'string' ? SCENES[name]() : name; const p = {};
   obj.controls.forEach(c => p[c.id] = c.v);
   host.querySelector('.ctrls').innerHTML = obj.controls.map(c => `<label>${esc(c.label)} <b data-o="${c.id}">${c.v}</b><input type="range" data-s="${c.id}" ${keep ? '' : `id="s-${c.id}"`} min="${c.min}" max="${c.max}" step="${c.step}" value="${c.v}"></label>`).join('');
   if (!keep) obj.controls.forEach(c => host.querySelector(`[data-o="${c.id}"]`).id = 'o-' + c.id);
@@ -101,7 +102,7 @@ function mountStage(host, name, keep){
   return st;
 }
 function setCtl(st, id, v){ st.p[id] = v; const sl = st.host.querySelector(`[data-s="${id}"]`); if (sl){ sl.value = v; st.host.querySelector(`[data-o="${id}"]`).textContent = +(+v).toFixed(2); } }
-function dropStage(){ if (stage){ stage.r.dispose(); stage = null; } }
+function dropStage(){ if (stage){ stage.r.dispose(); stage.r.forceContextLoss(); stage = null; } }
 
 /* ---------- render loop ---------- */
 const clk = new THREE.Clock(); let T = 0;
@@ -112,10 +113,10 @@ function loop(){
     if (c.width !== Math.round(w*stage.r.getPixelRatio())) { stage.r.setSize(w, h, false); stage.obj.camera.aspect = w/h; stage.obj.camera.updateProjectionMatrix(); }
     teachAnimate(); stage.obj.update(T, dt, stage.p); stage.r.render(stage.obj.scene, stage.obj.camera);
     const ro = stage.host.querySelector('.readout'); const html = stage.obj.info(stage.p); if (ro.dataset.h !== html){ ro.innerHTML = html; ro.dataset.h = html; } }
-  if (mini){ if (!mini.canvas.isConnected){ mini.r.dispose(); mini = null; } else { const c = mini.canvas, w = c.clientWidth, h = c.clientHeight;
+  if (mini){ if (!mini.canvas.isConnected){ mini.r.dispose(); mini.r.forceContextLoss(); mini = null; } else { const c = mini.canvas, w = c.clientWidth, h = c.clientHeight;
     if (w && c.width !== Math.round(w*mini.r.getPixelRatio())) { mini.r.setSize(w, h, false); mini.obj.camera.aspect = w/h; mini.obj.camera.updateProjectionMatrix(); }
     miniAnimate(dt); mini.obj.update(T, dt, mini.p); mini.r.render(mini.obj.scene, mini.obj.camera);
-    const ro = mini.host.querySelector('.readout'); const html = mini.obj.info(mini.p); if (ro.dataset.h !== html){ ro.innerHTML = html; ro.dataset.h = html; } } }
+    const ro = mini.host.querySelector('.readout'); if (ro){ const html = mini.obj.info(mini.p); if (ro.dataset.h !== html){ ro.innerHTML = html; ro.dataset.h = html; } } } }
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
@@ -204,6 +205,41 @@ function wireTasks(root, list, onSolve, opts={}){
   return st;
 }
 
+/* ---------- pretty math in plain text: q_in → q<sub>in</sub>, r^2 → r<sup>2</sup>, sqrt → √ ---------- */
+const GREEK = { varepsilon:'ε', epsilon:'ε', mu:'μ', omega:'ω', Phi:'Φ', phi:'φ', Delta:'Δ', theta:'θ', lambda:'λ', tau:'τ', sigma:'σ', rho:'ρ', pi:'π', alpha:'α', beta:'β' };
+const SUBD = { '0':'₀','1':'₁','2':'₂','3':'₃','4':'₄','5':'₅','6':'₆','7':'₇','8':'₈','9':'₉' };
+const PRE = /\b(varepsilon|epsilon|mu|omega|Phi|phi|Delta|theta|lambda|tau|sigma|rho|alpha|beta)(?=[_^])/g;
+const SS = /([_^])(\{[^{}]*\}|\([^()]*\)|[−\-]?[A-Za-zА-я0-9.]+)/g;
+const SKIP = new Set(['TEXTAREA','INPUT','SCRIPT','STYLE','CODE','PRE','SUB','SUP','svg','text','tspan']);
+function prettyNode(n){
+  const s = n.nodeValue;
+  if (!s || s.includes('$') || !/[_^]|sqrt|\*/.test(s)) return;
+  for (let p = n.parentNode; p && p !== document.body; p = p.parentNode){ if (SKIP.has(p.nodeName) || (p.classList && (p.classList.contains('katex') || p.classList.contains('nopretty')))) return; }
+  let t = s.replace(PRE, m => GREEK[m]).replace(/\bsqrt\s*/g, '√').replace(/(\S)\s*\*\s*(?=\S)/g, '$1·');
+  if (!/[_^]/.test(t)){ if (t !== s) n.nodeValue = t; return; }
+  const frag = document.createDocumentFragment(); let last = 0, m; SS.lastIndex = 0;
+  while ((m = SS.exec(t))){
+    const prev = t[m.index - 1];
+    if (!prev || /\s/.test(prev)) continue;                       // "_" must stick to a symbol
+    let body = m[2]; if (body[0] === '{') body = body.slice(1, -1);
+    frag.append(t.slice(last, m.index));
+    if (m[1] === '_' && /^\d$/.test(body)) frag.append(SUBD[body]);
+    else { const el = document.createElement(m[1] === '_' ? 'sub' : 'sup'); el.textContent = body.replace(/-/g, '−'); frag.append(el); }
+    last = SS.lastIndex;
+  }
+  if (!last){ if (t !== s) n.nodeValue = t; return; }
+  frag.append(t.slice(last)); n.replaceWith(frag);
+}
+function prettyTree(root){
+  if (root.nodeType === 3) return prettyNode(root);
+  if (root.nodeType !== 1 || SKIP.has(root.nodeName)) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), list = []; while (w.nextNode()) list.push(w.currentNode);
+  list.forEach(prettyNode);
+}
+new MutationObserver(ms => ms.forEach(m => { m.addedNodes.forEach(prettyTree); if (m.type === 'characterData') prettyNode(m.target); }))
+  .observe(document.body, { childList:true, subtree:true, characterData:true });
+prettyTree(document.body);
+
 /* ---------- 3D walkthrough per task ---------- */
 let mini = null, miniSweep = null;
 const V3_TIP = {
@@ -243,16 +279,19 @@ function v3Open(s, key){
   const box = $(`${key}-v3`);
   if (box.innerHTML){ box.innerHTML = ''; return; }
   document.querySelectorAll('.v3box').forEach(b => b.parentElement.innerHTML = '');   // one 3D at a time
-  const lvl = L.find(l => s.t.id.startsWith(l.id + ':')) || cur, name = v3Scene(s.t, lvl), tip = V3_TIP[name] || ['', ''];
+  if (mini){ mini.r.dispose(); mini.r.forceContextLoss(); mini = null; }
+  const lvl = L.find(l => s.t.id.startsWith(l.id + ':')) || cur;
+  let own = null; try { own = buildTaskScene(s.t.id); } catch(e) { console.warn(e); }
+  const name = lvl.scene, tip = own ? [TIP3D[own.kind] || '', ''] : (V3_TIP[name] || ['', '']);
   box.innerHTML = `<div class="v3box"><div class="v3stage stage"></div><div class="v3side">
-    <div class="v3tip"><b>🧊 Что видишь:</b> ${esc(tip[0])}<div class="en">${esc(tip[1])}</div><div class="muted v3pre"></div></div>
+    <div class="v3tip"><b>🧊 Что видишь:</b> ${esc(tip[0])}${tip[1] ? `<div class="en">${esc(tip[1])}</div>` : ''}<div class="muted v3pre"></div></div>
     <div class="v3step"><div class="v3h"></div><div class="v3txt"></div></div>
     <div class="row" style="justify-content:flex-start"><button class="ghost v3n" data-k="${key}" data-d="-1">← Назад</button><button class="go v3n" data-k="${key}" data-d="1">Дальше →</button></div>
-    <div class="muted" style="font-size:12px">Крути сцену мышкой/пальцем, двигай ползунки. На каждом шаге один ползунок двигается сам — смотри, что меняется в числах внизу.</div></div></div>`;
-  mini = mountStage(box.querySelector('.v3stage'), name, true);
+    <div class="muted" style="font-size:12px">${own ? 'Это сцена именно этой задачи: числа на картинке — из условия. Крути мышкой/пальцем.' : 'Крути сцену, двигай ползунки — на каждом шаге один ползунок двигается сам.'}</div></div></div>`;
+  mini = mountStage(box.querySelector('.v3stage'), own || name, true);
   if (!mini) return;
-  const n = v3Preset(mini, name, s.t);
-  box.querySelector('.v3pre').textContent = n ? `Ползунки выставлены по числам из задачи (${n}), где они влезают в диапазон.` : 'Ползунки — в примерных значениях: картинка показывает идею, числа задачи считай по формуле.';
+  if (own){ mini.host.querySelector('.ctrls').remove(); mini.host.querySelector('.readout').innerHTML = ''; mini.obj.info = () => 'Ищем: ' + s.t.parts.map(p => esc(p.q)).join(' · '); }
+  else { const n = v3Preset(mini, name, s.t); box.querySelector('.v3pre').textContent = n ? `Ползунки выставлены по числам из задачи (${n}).` : ''; }
   s.v3 = 0; v3Step(s, key, 0);
 }
 function v3Step(s, key, d){
@@ -337,13 +376,19 @@ function drawTasks(){
 }
 
 /* ---------- MCQ ---------- */
-function mcqHTML(q, key){ return `<div class="mcq" id="${key}"><div class="src muted" style="font-size:12px">${esc(q.src)}</div><b>${esc(q.q)}</b><div class="opts">${q.o.map((o,j) => `<button data-k="${key}" data-j="${j}">${'ABCDE'[j]}) ${esc(o)}</button>`).join('')}</div><div class="why" id="${key}-w"></div></div>`; }
+function mcqHTML(q, key, opts={}){
+  const ru = (window.MCQ_RU || [])[MCQ.indexOf(q)] || null;
+  return `<div class="mcq mq2" id="${key}"><div class="mwhy"><button class="ghost mwb" data-wk="${key}" ${opts.exam ? 'data-lock="1"' : ''}>💡 Почему так?<small>${opts.exam ? 'откроется после ответа' : 'нажми, чтобы открыть'}</small></button><div class="mwt" id="${key}-wt" hidden><b>Почему:</b> ${esc(ru ? ru.w : q.w)}<div class="mok">Ответ: <b>${'ABCDE'[q.a]}) ${esc(q.o[q.a])}</b></div></div></div>
+   <div class="mmain"><div class="src muted" style="font-size:12px">${esc(q.src)}</div><b class="men">${esc(q.q)}</b>${ru ? `<div class="mru">🇷🇺 ${esc(ru.q)}</div>` : ''}
+   <div class="opts">${q.o.map((o,j) => `<button data-k="${key}" data-j="${j}">${'ABCDE'[j]}) ${esc(o)}${ru && ru.o && ru.o[j] && ru.o[j] !== o ? `<small class="oru">${esc(ru.o[j])}</small>` : ''}</button>`).join('')}</div><div class="why" id="${key}-w"></div></div></div>`;
+}
 function wireMCQ(root, list, onAns){
   const done = {};
   root.addEventListener('click', e => { const b = e.target.closest('.opts button'); if (!b) return; const key = b.dataset.k; if (done[key] !== undefined) return;
     const q = list[key], j = +b.dataset.j, ok = j === q.a; done[key] = ok;
     b.classList.add(ok ? 'right' : 'wrong'); if (!ok) $(key).querySelectorAll('.opts button')[q.a].classList.add('right');
-    $(key+'-w').innerHTML = (ok ? '✓ ' : '✗ ') + esc(q.w); onAns(ok, e, done); });
+    $(key+'-w').innerHTML = (ok ? '✓ Верно' : '✗ Неверно') + ' — открой «Почему так?» слева'; const wb = $(key).querySelector('.mwb'); if (wb){ delete wb.dataset.lock; wb.querySelector('small').textContent = 'нажми, чтобы открыть'; wb.classList.add('pulse'); } onAns(ok, e, done); });
+  root.addEventListener('click', e => { const b = e.target.closest('.mwb'); if (!b) return; if (b.dataset.lock){ b.querySelector('small').textContent = 'сначала ответь 🙂'; return; } const t = $(b.dataset.wk + '-wt'); t.hidden = !t.hidden; b.classList.remove('pulse'); b.firstChild.textContent = t.hidden ? '💡 Почему так?' : '🙈 Скрыть'; b.querySelector('small').textContent = t.hidden ? 'нажми, чтобы открыть' : 'нажми, чтобы спрятать'; tex(t); });
 }
 function drawTest(){
   const qs = MCQ.filter(q => q.l === cur.id), s = lv(cur.id);
@@ -383,7 +428,7 @@ function runExam(card, name){
   $('boss').innerHTML = `<div class="exhead"><div><h2>${esc(name)}</h2><p class="muted">Пиши эссе по-английски (на бумаге или тут), потом открой план и честно отметь, что написал.</p></div><div class="timer" id="tm">0:00</div></div>
    ${card.theory.length ? `<h3>Part 1 · Theoretical questions (2 × 10)</h3>${card.theory.map((t,i) => `<div class="task"><div class="src">Тема ${t.n}</div><p class="t"><b>${i+1}. ${esc(t.t)}</b></p><textarea id="ess${i}" rows="6" placeholder="Definition… Formula… Units… Example…"></textarea><div class="row" style="justify-content:flex-start;margin-top:8px"><button class="ghost" data-plan="${i}">Проверить по плану</button></div><div id="plan${i}"></div></div>`).join('')}` : ''}
    ${card.problems.length ? `<h3>Part 2 · Problems (2 × 7.5)</h3><div id="eprob">${card.problems.map((t,i) => taskHTML(t, `x${i}`, { exam:true })).join('')}</div>` : ''}
-   <h3>Part 3 · Multiple choice (${card.mcq.length} × 1)</h3><div id="emcq">${card.mcq.map((q,i) => mcqHTML(q, 'm'+i)).join('')}</div>
+   <h3>Part 3 · Multiple choice (${card.mcq.length} × 1)</h3><div id="emcq">${card.mcq.map((q,i) => mcqHTML(q, 'm'+i, { exam:true })).join('')}</div>
    <div class="row" style="margin:20px 0 40px"><button class="go" id="fin">Сдать билет</button><button class="ghost" id="quit">Выйти</button></div><div id="res"></div>`;
   exT = setInterval(() => { const s = Math.floor((Date.now()-t0)/1000); $('tm') && ($('tm').textContent = `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`); }, 1000);
   $('boss').querySelectorAll('[data-plan]').forEach(b => b.onclick = () => { const i = +b.dataset.plan, t = card.theory[i];
@@ -403,14 +448,100 @@ function runExam(card, name){
     $('again2').onclick = () => runExam(randomCard(), 'Случайный билет'); $('res').scrollIntoView({ behavior:'smooth' }); };
 }
 
+/* ---------- theory: write it yourself + AI check ---------- */
+const EKEY = 'p2-essays-v1';
+let ESS = {}; try { ESS = JSON.parse(localStorage.getItem(EKEY) || '{}'); } catch(e) {}
+const essSave = () => { try { localStorage.setItem(EKEY, JSON.stringify(ESS)); } catch(e) {} };
+const essState = {};
+function essHTML(t){
+  const e = ESS[t.n] || {};
+  return `<div class="ess" data-en="${t.n}"><div class="essh">✍️ Напиши ответ сам — по-английски, как на экзамене (10 баллов за тему)</div>
+   <textarea class="essq" data-en="${t.n}" rows="7" placeholder="Например: Charge is conserved: the total charge of an isolated system... (пиши по памяти, потом жми «Проверить»)">${esc(e.text || '')}</textarea>
+   <div class="row" style="justify-content:flex-start"><button class="go" data-ess="check" data-en="${t.n}">🤖 Проверить ИИ</button><button class="ghost" data-ess="hide" data-en="${t.n}">🙈 Спрятать план, пока пишу</button><label class="muted essauto"><input type="checkbox" data-ess="auto" data-en="${t.n}" ${e.auto === false ? '' : 'checked'}> проверять сам, когда я останавливаюсь</label><span class="muted esscount"></span></div>
+   <div class="essres">${e.res ? essResHTML(e.res) : ''}</div></div>`;
+}
+function essResHTML(r){
+  const sc = Math.max(0, Math.min(10, +r.score || 0)), col = sc >= 8 ? '#3fbf7f' : sc >= 5 ? '#e0b03f' : '#e05a4f';
+  const li = a => (a || []).map(x => `<li>${esc(x)}</li>`).join('');
+  return `<div class="essbox"><div class="esssc" style="--c:${col}"><b>${sc}</b>/10</div><div>
+    ${r.verdict ? `<p><b>${esc(r.verdict)}</b></p>` : ''}
+    ${(r.errors || []).length ? `<p class="essl">❌ Ошибки и как правильно:</p><ul>${r.errors.map(x => `<li><s>${esc(x.wrong || '')}</s> → <b>${esc(x.right || '')}</b>${x.why ? ` <span class="muted">— ${esc(x.why)}</span>` : ''}</li>`).join('')}</ul>` : ''}
+    ${(r.missing || []).length ? `<p class="essl">➕ Не хватает (допиши):</p><ul>${li(r.missing)}</ul>` : ''}
+    ${(r.good || []).length ? `<p class="essl">✅ Уже есть:</p><ul>${li(r.good)}</ul>` : ''}
+    ${(r.tips || []).length ? `<div class="esstips"><p class="essl">✍️ Как написать лучше:</p><ul>${li(r.tips)}</ul></div>` : ''}
+    ${r.corrected ? `<details><summary>Исправленный вариант (на 10/10)</summary><div class="esscor">${esc(r.corrected)}</div></details>` : ''}</div></div>`;
+}
+function essPrompt(t, text){
+  return `You grade a Physics 2 (Electricity & Magnetism, SDU CSS 251) final-exam THEORY answer. The question is worth 10 points.
+QUESTION: ${t.t}
+WHAT A FULL ANSWER CONTAINS (reference plan): ${t.p.map(plain).join(' | ')}
+STUDENT ANSWER (written in English by a beginner; may contain spelling/grammar mistakes and some Russian):
+"""${text}"""
+Grade fairly like a university teacher: physics correctness and completeness matter most; English grammar only matters when it changes the meaning.
+Reply ONLY with JSON, feedback texts in RUSSIAN (very simple words), corrected answer in ENGLISH:
+{"score":0-10,"verdict":"одно короткое предложение","errors":[{"wrong":"exact wrong phrase from the student","right":"correct English phrase","why":"почему, очень коротко"}],"missing":["что добавить (по-русски, с английским термином)"],"good":["что уже верно"],"tips":["2-4 совета, КАК писать лучше именно этот ответ (структура, какую фразу/формулу/рисунок добавить, как начать предложение) — по-русски, с готовой английской фразой в кавычках"],"corrected":"the student's answer rewritten correctly and completely in English, keeping their words where possible, 5-9 short sentences with key formulas"}`;
+}
+async function essCheck(n, auto){
+  const t = TH.find(x => x.n === n), box = document.querySelector(`.ess[data-en="${n}"]`); if (!t || !box) return;
+  const text = box.querySelector('.essq').value.trim(), res = box.querySelector('.essres'), est = essState[n] || (essState[n] = {});
+  if (text.length < 15){ if (!auto) res.innerHTML = '<div class="msg">Напиши хотя бы пару предложений — тогда проверю.</div>'; return; }
+  if (auto && est.last === text) return;
+  const sample = await getSample();
+  if (!sample){
+    if (auto) return;
+    window.open('https://claude.ai/new?q=' + encodeURIComponent(essPrompt(t, text).slice(0, 7000)), '_blank', 'noopener');
+    res.innerHTML = '<div class="msg">Открыл Claude в новой вкладке — там проверка твоего ответа. (Прямо здесь ИИ работает в версии сайта на Claude.)</div>'; return;
+  }
+  est.ctl?.abort(); est.ctl = new AbortController(); est.last = text;
+  res.insertAdjacentHTML('afterbegin', '<div class="msg essbusy">🤖 Проверяю…</div>');
+  try {
+    let r;
+    if (sample.json) r = await sample.json(essPrompt(t, text), { signal: est.ctl.signal, cache:false });
+    else { const o = await sample(essPrompt(t, text), { signal: est.ctl.signal, cache:false }); r = JSON.parse(o.text.slice(o.text.indexOf('{'), o.text.lastIndexOf('}') + 1)); }
+    ESS[n] = { ...(ESS[n] || {}), text, res: r }; essSave();
+    res.innerHTML = essResHTML(r);
+    if (+r.score >= 8 && (S.theory[n] === true ? 2 : S.theory[n] || 0) < 2){ S.theory[n] = 2; addXP(15); res.insertAdjacentHTML('afterbegin', '<div class="msg">Тема отмечена «Знаю» ⚡ +15 XP</div>'); }
+  } catch (err){
+    if (err && err.name === 'AbortError') return;
+    res.querySelector('.essbusy')?.remove();
+    res.insertAdjacentHTML('afterbegin', `<div class="msg">${err && err.code === 'rate_limited' ? 'Слишком часто — подожди минутку и нажми «Проверить».' : err && err.code === 'not_granted' ? 'Разреши странице спрашивать Claude и нажми ещё раз.' : 'Не получилось проверить: ' + esc(err && err.message || 'ошибка')}</div>`);
+    est.last = null;
+  }
+}
+function essInput(ta){
+  const n = ta.dataset.en, est = essState[n] || (essState[n] = {}), box = ta.closest('.ess');
+  ESS[n] = { ...(ESS[n] || {}), text: ta.value }; essSave();
+  box.querySelector('.esscount').textContent = `${ta.value.trim().split(/\s+/).filter(Boolean).length} слов`;
+  clearTimeout(est.tm);
+  if ((ESS[n].auto !== false) && ta.value.trim().length >= 60) est.tm = setTimeout(() => essCheck(n, true), 4000);
+}
+
+const THGUIDE = `<details class="th thguide"><summary><b>📘</b><span>Как правильно писать теорию на экзамене (10 баллов за тему)</span></summary>
+<div class="gd"><p><b>Схема ответа — 6 блоков, ~половина страницы, 8–10 минут на тему:</b></p><ol>
+<li><b>Определение (1 предложение).</b> <i>“Electric flux is the number of field lines passing through a surface.”</i></li>
+<li><b>Главная формула + что значит каждая буква + единицы.</b> <i>“Φ = EA cosθ, where E is the field, A is the area, θ is the angle between E and the normal. Unit: N·m²/C.”</i></li>
+<li><b>Рисунок.</b> Линии поля, поверхность Гаусса, схема, направления стрелок. За рисунок часто дают отдельный балл.</li>
+<li><b>Объяснение идеи / вывод (2–3 предложения).</b> Почему формула такая: <i>“By symmetry, E is the same at every point of the sphere, so…”</i></li>
+<li><b>Свойства и частные случаи (2–3 пункта).</b> <i>“If θ = 90°, the flux is zero.” · “The flux does not depend on the size of the surface.”</i></li>
+<li><b>Пример или применение.</b> Короткий численный пример или где это используется (конденсатор, мотор, трансформатор).</li></ol>
+<p><b>Полезные английские фразы:</b></p><div class="gph">
+<span>… is defined as …</span><span>… is proportional to …</span><span>… is inversely proportional to …</span><span>where … is …</span><span>The SI unit of … is …</span><span>It follows that …</span><span>By symmetry, …</span><span>In the case when …</span><span>This means that …</span><span>For example, …</span><span>… is directed along / opposite to …</span><span>… does not depend on …</span></div>
+<p><b>Частые ошибки (снимают баллы):</b></p><ul>
+<li>Формула без объяснения букв и единиц.</li><li>Путать вектор и скаляр (E — вектор, V — скаляр).</li><li>Нет рисунка там, где он нужен (поле, поток, сила Лоренца, правило правой руки).</li>
+<li>Писать «воду» без формул — или только формулы без слов.</li><li>Знак: «minus sign means Lenz’s law», «force on a negative charge is opposite to E».</li></ul>
+<p><b>Как учить:</b> открой тему → прочитай план → нажми «🙈 Спрятать план» → напиши по памяти в поле ниже → «🤖 Проверить» → исправь по замечаниям → повтори, пока не будет 8+/10.</p></div></details>`;
 /* ---------- theory & formulas ---------- */
 function drawTheory(){
   const q = ($('thq').value || '').toLowerCase();
-  $('thlist').innerHTML = TH.filter(t => !q || (t.t + t.p.join(' ') + (t.ru||'')).toLowerCase().includes(q)).map(t => `<details class="th" data-w="${t.n[0]}"><summary><b>${t.n}</b><span>${esc(t.t)}</span>${(S.theory[t.n] === true || S.theory[t.n] === 2) ? ' <span class="stars">✓</span>' : S.theory[t.n] === 1 ? ' <span class="muted">· учу</span>' : ''}</summary>${t.ru ? `<div class="an">Суть по-русски: ${t.ru}</div>` : ''}<p class="muted" style="margin:.6em 0 0">Пиши на экзамене по-английски, по пунктам:</p><ol>${t.p.map(p => `<li>${p}</li>`).join('')}</ol><div class="row" style="justify-content:flex-start"><button class="ghost" data-rec="1">Скрыть и вспомнить</button><button class="ghost" data-thl="${t.l}">Урок по теме</button><span class="rate3">${['Не начато','Учу','Знаю'].map((x,k) => `<button data-tn="${t.n}" data-r="${k}" class="${(S.theory[t.n] === true ? 2 : S.theory[t.n] || 0) === k ? 'on' : ''}">${x}</button>`).join('')}</span></div></details>`).join('');
+  $('thlist').innerHTML = (q ? '' : THGUIDE) + TH.filter(t => !q || (t.t + t.p.join(' ') + (t.ru||'')).toLowerCase().includes(q)).map(t => `<details class="th" data-w="${t.n[0]}"><summary><b>${t.n}</b><span>${esc(t.t)}</span>${(S.theory[t.n] === true || S.theory[t.n] === 2) ? ' <span class="stars">✓</span>' : S.theory[t.n] === 1 ? ' <span class="muted">· учу</span>' : ''}</summary>${t.ru ? `<div class="an">Суть по-русски: ${t.ru}</div>` : ''}<p class="muted" style="margin:.6em 0 0">Пиши на экзамене по-английски, по пунктам:</p><ol>${t.p.map(p => `<li>${p}</li>`).join('')}</ol><div class="row" style="justify-content:flex-start"><button class="ghost" data-rec="1">Скрыть и вспомнить</button><button class="ghost" data-thl="${t.l}">Урок по теме</button><span class="rate3">${['Не начато','Учу','Знаю'].map((x,k) => `<button data-tn="${t.n}" data-r="${k}" class="${(S.theory[t.n] === true ? 2 : S.theory[t.n] || 0) === k ? 'on' : ''}">${x}</button>`).join('')}</span></div>${essHTML(t)}</details>`).join('');
 }
 $('thq').oninput = drawTheory;
+$('thlist').oninput = e => { if (e.target.classList.contains('essq')) essInput(e.target); if (e.target.dataset.ess === 'auto'){ const n = e.target.dataset.en; ESS[n] = { ...(ESS[n] || {}), auto: e.target.checked }; essSave(); } };
+$('thlist').onkeydown = e => { if (e.target.classList.contains('essq') && e.key === 'Enter' && (e.metaKey || e.ctrlKey)){ e.preventDefault(); essCheck(e.target.dataset.en, false); } };
 $('thlist').onclick = e => { const li = e.target.closest('details.recall li'); if (li){ li.classList.add('shown'); return; }
   const b = e.target.closest('button'); if (!b) return; if (b.dataset.thl) return openLevel(b.dataset.thl);
+  if (b.dataset.ess === 'check') return essCheck(b.dataset.en, false);
+  if (b.dataset.ess === 'hide'){ const d = b.closest('details'), ol = d.querySelector(':scope > ol'), an = d.querySelector(':scope > .an'); const h = !ol.classList.contains('esshide'); [ol, an].forEach(x => x && x.classList.toggle('esshide', h)); b.textContent = h ? '👀 Показать план' : '🙈 Спрятать план, пока пишу'; return; }
   if (b.dataset.rec){ const d = b.closest('details'); d.classList.toggle('recall'); d.querySelectorAll('li').forEach(x => x.classList.remove('shown')); b.textContent = d.classList.contains('recall') ? 'Показать всё' : 'Скрыть и вспомнить'; return; }
   const n = b.dataset.tn, r = +b.dataset.r, was = S.theory[n] === true ? 2 : S.theory[n] || 0; S.theory[n] = r; if (r === 2 && was !== 2) addXP(15, e); else save(); drawTheory(); document.querySelector(`[data-tn="${n}"]`)?.closest('details')?.setAttribute('open',''); };
 function drawFormulas(){ $('flist').innerHTML = `<div class="consts">${window.CONSTS.map(c => `$$${c}$$`).join('')}</div><div class="card" style="grid-column:1/-1"><h3>Словарь: русский → English</h3><div class="gloss">${window.GLOSS.map(g => `<div class="f"><span>${esc(g[0])}</span><code>${esc(g[1])}</code></div>`).join('')}</div></div>` + L.map(l => `<div style="grid-column:1/-1"><h3 style="color:${l.world==='E'?'var(--cu)':'var(--blue)'};margin:14px 0 0">${esc(l.title)} · <span class="muted">${esc(l.en)}</span></h3>${fcards(l.id)}</div>`).join(''); tex($('flist')); }

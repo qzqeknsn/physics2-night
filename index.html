@@ -116,6 +116,15 @@ section.view{display:none}section.view.on{display:block}
 .mcq .opts button{text-align:left;background:#0d1a21;border:1px solid var(--line)}
 .mcq .opts button.right{background:#10301f;border-color:var(--ok)}
 .mcq .opts button.wrong{background:#33101c;border-color:var(--pink)}
+.mq2{display:grid;grid-template-columns:200px minmax(0,1fr);gap:14px}
+.mwhy{display:flex;flex-direction:column;gap:8px}
+.mwb{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;width:100%}.mwb small{font-size:11px;color:var(--mute);font-weight:400}
+.mwb.pulse{border-color:#ffc94a;box-shadow:0 0 0 0 rgba(255,201,74,.6);animation:mpulse 1.6s infinite}
+@keyframes mpulse{70%{box-shadow:0 0 0 8px rgba(255,201,74,0)}100%{box-shadow:0 0 0 0 rgba(255,201,74,0)}}
+.mwt{background:#fbfaf7;color:#1c2126;border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.45}.mwt b{color:#000}.mok{margin-top:6px;padding-top:6px;border-top:1px dashed #d8d3c8}
+.mru{color:#9fd3ff;margin-top:4px;font-size:14px}
+.oru{display:block;color:var(--mute);font-size:12px;margin-top:2px}
+@media(max-width:760px){.mq2{grid-template-columns:1fr}.mwhy{order:2}}
 .why{font-size:14px;color:var(--mute);margin-top:8px}
 /* exam */
 .exhead{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin:18px 0}
@@ -196,6 +205,20 @@ select{font:inherit;font-size:14px;background:#0d1a21;color:var(--ink);border:1p
 .fcard .fm{font-size:17px;overflow-x:auto;overflow-y:hidden;padding-top:4px}
 .fcard .katex-display{margin:.5em 0 0;text-align:left}.fcard .katex-display>.katex{text-align:left}
 .consts{background:#fbfaf7;color:#1c2126;border-radius:18px;padding:10px 16px;overflow-x:auto;grid-column:1/-1}
+.ess{margin-top:12px;background:#0b141c;border:1px solid #2b4a63;border-radius:14px;padding:12px}
+.essh{font-weight:700;margin-bottom:8px}
+.essq{width:100%;box-sizing:border-box;resize:vertical;border-radius:12px;padding:10px 12px;background:#08111a;color:inherit;border:1px solid #2b4a63;font:inherit;line-height:1.5}
+.essauto{display:flex;align-items:center;gap:6px;font-size:13px}.essauto input{width:auto}.esscount{font-size:12px;margin-left:auto}
+.essbox{display:grid;grid-template-columns:auto 1fr;gap:14px;background:#fbfaf7;color:#1c2126;border-radius:14px;padding:12px 16px;margin-top:10px}
+.essbox ul{margin:.2em 0 .6em;padding-left:1.2em}.essbox li{margin:.25em 0}.essbox s{color:#c0392b}.essbox .muted{color:#6b6f75}
+.essbox b{color:#111}.essbox li b{color:#1e8a4f}.essbox p b{color:#111}
+sub,sup{font-size:.72em;line-height:0}
+.esstips{background:#eef6ff;border-left:3px solid #4c9bff;border-radius:8px;padding:2px 12px 6px;margin:8px 0}
+.thguide summary span{color:#ffc94a}.gd{line-height:1.55}.gd i{color:#9fd3ff}.gph{display:flex;flex-wrap:wrap;gap:6px}.gph span{background:#10202d;border:1px solid #2b4a63;border-radius:99px;padding:3px 10px;font-size:13px}
+.essl{margin:.5em 0 .1em;font-weight:700}
+.esssc{width:64px;height:64px;border-radius:50%;border:4px solid var(--c);display:grid;place-items:center;font-size:13px;color:#555}.esssc b{font-size:24px;color:var(--c);line-height:1}
+.esscor{white-space:pre-wrap;background:#fff3df;border-left:3px solid #e0793f;padding:8px 12px;border-radius:8px;margin-top:6px}
+.esshide{filter:blur(7px);user-select:none}
 .v3box{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px;margin-top:10px;background:#0b141c;border:1px solid #2b4a63;border-radius:16px;padding:12px}
 .v3box .stage{position:relative;top:0}
 .v3side{display:flex;flex-direction:column;gap:10px}
@@ -290,11 +313,12 @@ details.th.recall li{filter:blur(6px);cursor:pointer;user-select:none}details.th
  <div class="row" id="tctl" style="position:relative"></div></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="data.js?v=1798152000"></script>
-<script src="simple.js?v=1798152000"></script>
-<script src="en.js?v=1798152000"></script>
-<script src="tasks2.js?v=1798152000"></script>
-<script src="solutions.js?v=1798152000"></script>
-<script type="module" src="app.js?v=1798152000"></script>
+<script src="data.js?v=1798161000"></script>
+<script src="simple.js?v=1798161000"></script>
+<script src="en.js?v=1798161000"></script>
+<script src="tasks2.js?v=1798161000"></script>
+<script src="mcq_ru.js?v=1798161000"></script>
+<script src="solutions.js?v=1798161000"></script>
+<script type="module" src="app.js?v=1798161000"></script>
 </body>
 </html>
