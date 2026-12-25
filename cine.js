@@ -8,13 +8,24 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { SCENES } from './scenes.js?v=1798195000';
-import { buildTaskScene, buildSpec } from './tscene.js?v=1798195000';
+import { SCENES } from './scenes.js?v=1798200000';
+import { buildTaskScene, buildSpec } from './tscene.js?v=1798200000';
 
 const FILMS = () => window.FILMS || [];
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
 const ease = { out:x => 1 - Math.pow(1 - x, 3), inout:x => x < .5 ? 4*x*x*x : 1 - Math.pow(-2*x + 2, 3)/2, expo:x => x >= 1 ? 1 : 1 - Math.pow(2, -10*x) };
 const clamp = (x, a=0, b=1) => Math.max(a, Math.min(b, x));
+// colour code: each symbol has the colour of its object in the 3D scene (F force arrows pink, q charges red, E/B field cyan, r distance gold, I copper wire, V green, C violet)
+const SYMC = { F:'#ff3d7f', q:'#ff5a4e', Q:'#ff5a4e', E:'#4cc3ff', B:'#4cc3ff', r:'#ffc94a', I:'#e0793f', V:'#3fd68a', C:'#b48cff' };
+function colorTex(f){ let o = '', i = 0; const n = f.length, grp = j => { if (f[j] !== '{') return j + 1; let d = 0; for (let k = j; k < n; k++){ if (f[k] === '{') d++; else if (f[k] === '}' && !--d) return k + 1; } return n; };
+  while (i < n){ const c = f[i];
+    if (c === '\\'){ let j = i + 1; while (j < n && /[a-zA-Z]/.test(f[j])) j++; if (j === i + 1) j++; const cmd = f.slice(i + 1, j); o += f.slice(i, j); i = j;
+      if (/^(text|mathrm|operatorname|textbf|mathbf)$/.test(cmd)){ const e = grp(i); o += f.slice(i, e); i = e; } continue; }
+    if (c === '_' || c === '^'){ const e = grp(i + 1); o += f.slice(i, e); i = e; continue; }
+    if (SYMC[c] && !/[a-zA-Z]/.test(f[i - 1] || '') && !/[a-zA-Z]/.test(f[i + 1] || '')){ o += `\\textcolor{${SYMC[c]}}{${c}}`; i++; continue; }
+    o += c; i++; }
+  return o; }
+const texC = (f, big) => tex(colorTex(f), big);
 const tex = (f, big) => { try { return window.katex ? katex.renderToString(f, { displayMode:!!big, throwOnError:false }) : esc(f); } catch(e) { return esc(f); } };
 
 /* ======================= SOUND: synth SFX + music bed ======================= */
@@ -417,13 +428,29 @@ function glyphFor(w, prev){ const t = w.toLowerCase().replace(/[«»"“”(),.!
   for (const [re, g] of GLYPH) if (re.test(t)) return g; return null; }
 function popGlyph(g){ const d = document.createElement('div'); d.className = 'glyph'; d.textContent = g; const card = P.d.classList.contains('hascard');
   d.style.left = (card ? 10 + Math.random() * 28 : 18 + Math.random() * 60) + '%'; d.style.top = (24 + Math.random() * 34) + '%'; P.d.appendChild(d); setTimeout(() => d.remove(), 1500); sfx('tick', .5); P.rgbA = Math.max(P.rgbA, .006); }
+const LEVER = [[/^(сил[аеуы]|силой)/,'F'],[/^(расстоян|дальше|ближе|радиус)/,'r'],[/^заряд/,'q'],[/^пол(е|я|ю|ем)$/,'E'],[/^(магнитн|индукци)/,'B'],[/^ток/,'I'],[/^(напряжен|разност)/,'V'],[/^ёмкост|^емкост/,'C']];
+function lever(lw){ const fm = P.q('.fm'); if (!fm || !P.fired.f || P.pendF) return; for (const [re, s] of LEVER) if (re.test(lw)){
+  fm.querySelectorAll(`[style*="${SYMC[s]}"]`).forEach(e => { e.style.display = 'inline-block'; e.animate([{ transform:'scale(1)' }, { transform:'scale(1.45)', textShadow:`0 0 12px ${SYMC[s]}` }, { transform:'scale(1)' }], { duration:900, easing:'ease-in-out' }); }); return; } }
 const FWORD = /^(равн|делит|делён|умнож|корен|формул|квадрат|произведен|сумм|отношен)/i, TRAPW = /^(ловушк|подвох|берегись)/i;
 function onWord(j){ const b = P.film.beats[P.cur], w = P.words[j][0], lw = w.toLowerCase().replace(/[^а-яёa-z]/g, '');
   if (P.mont){ const hb = P.q('.hookbig'); if (!hb.classList.contains('on')) hb.className = 'hookbig on'; const sp = document.createElement('span'); sp.textContent = w; hb.appendChild(sp); if (hb.children.length > 7) hb.firstChild.remove(); if (/[.!?…]$/.test(w)) setTimeout(() => { if (P && P.mont) hb.innerHTML = ''; }, 380); }
   if (b.f && !P.fired.f && FWORD.test(lw)) fireFormula(b);
   if (P.stampTxt === '⚠ ЛОВУШКА' && !P.fired.st && TRAPW.test(lw)) fireStamp();
+  lever(lw);
   const g = glyphFor(w, j ? P.words[j - 1][0] : ''); if (g && P.t - (P.lastGlyph || 0) > .45){ P.lastGlyph = P.t; popGlyph(g); } }
-function fireFormula(b){ P.fired.f = 1; const fm = P.q('.fm'); fm.style.opacity = ''; fm.classList.remove('slam'); void fm.offsetWidth; fm.classList.add('slam'); if (P.playing){ sfx(b.fSfx || 'boom', .8); P.shake = .18; P.rgbA = .01; } }
+const leaves = fm => [...fm.querySelectorAll('.katex-html span')].filter(e => !e.children.length && e.textContent.trim()).map(e => (e.style.display = 'inline-block', e));
+function morphFormula(fm, cls, html){                  // 3Blue1Brown-style: same symbols fly to their new place, the rest fade out / grow in
+  const old = leaves(fm).map(e => ({ t:e.textContent, r:e.getBoundingClientRect(), col:getComputedStyle(e).color, fs:getComputedStyle(e).fontSize, e }));
+  fm.className = cls; fm.innerHTML = html; fm.style.opacity = 1; const used = new Set(), ease = 'cubic-bezier(.65,0,.25,1)';
+  leaves(fm).forEach((e, k) => { const r = e.getBoundingClientRect(), m = old.find((o, j) => !used.has(j) && o.t === e.textContent && used.add(j));
+    if (m) e.animate([{ transform:`translate(${m.r.left - r.left}px,${m.r.top - r.top}px)`, color:m.col }, { transform:'none' }], { duration:750, easing:ease, delay:k * 12 });
+    else e.animate([{ opacity:0, transform:'scale(.2) translateY(30px)' }, { opacity:0, offset:.35 }, { opacity:1, transform:'none' }], { duration:800, easing:ease }); });
+  old.forEach((o, j) => { if (used.has(j)) return; const d = document.createElement('div'); d.textContent = o.t;
+    Object.assign(d.style, { position:'fixed', left:o.r.left + 'px', top:o.r.top + 'px', color:o.col, fontSize:o.fs, fontFamily:'KaTeX_Math, KaTeX_Main, serif', zIndex:6, pointerEvents:'none' });
+    document.body.appendChild(d); d.animate([{ opacity:1 }, { opacity:0, transform:'translateY(-50px) scale(.4) rotate(-20deg)', filter:'blur(3px)' }], { duration:600, easing:'ease-in', fill:'forwards' }).onfinish = () => d.remove(); });
+}
+function fireFormula(b){ if (P.pendF){ const [c, h] = P.pendF; P.pendF = null; P.fired.f = 1; morphFormula(P.q('.fm'), c, h); if (P.playing) sfx('whoosh', .5); return; }
+  P.fired.f = 1; const fm = P.q('.fm'); fm.style.opacity = ''; fm.classList.remove('slam'); void fm.offsetWidth; fm.classList.add('slam'); if (P.playing){ sfx(b.fSfx || 'boom', .8); P.shake = .18; P.rgbA = .01; } }
 function fireStamp(){ P.fired.st = 1; const st = P.q('.stamp'); st.textContent = P.stampTxt; st.className = 'stamp ' + P.stampCls; void st.offsetWidth; st.className = 'stamp on ' + P.stampCls; if (P.playing){ sfx('boom', .9); sfx('hit'); P.shake = .3; P.rgbA = .016; } }
 function buildLines(words, paraT){ P.lines = null; P.line = -1; if (!words || !words.length) return; const L = []; let cur = []; const starts = (paraT || []).map(t => t[0]).slice(1); let pi = 0;
   words.forEach((w, i) => { while (pi < starts.length && w[1] >= starts[pi] - .05){ pi++; if (cur.length){ L.push(cur); cur = []; } } cur.push(i); const end = /[.!?…]$/.test(w[0]); if ((end && cur.length >= 4) || cur.length >= 11 || (/[,:—]$/.test(w[0]) && cur.length >= 8)){ L.push(cur); cur = []; } });
@@ -466,8 +493,14 @@ function voMenu(){
 function msg(s){ const v = P.q('.vomsg'); v.textContent = s; v.style.display = 'block'; clearTimeout(v._t); v._t = setTimeout(() => v.style.display = 'none', 2600); }
 
 function bigPlay(show){ const b = P.q('.big'); b.innerHTML = show ? '<button>▶</button>' : ''; if (show) b.querySelector('button').onclick = () => play(); }
+function voiceFX(a){ if (!a || a._fx) return; a._fx = 1; try { const u = new URL(a.src, location.href); if (u.protocol !== 'blob:' && u.origin !== location.origin) return;
+  const C = AU.ctx, src = C.createMediaElementSource(a), hp = C.createBiquadFilter(), pk = C.createBiquadFilter(), cp = C.createDynamicsCompressor(), dry = C.createGain(), wet = C.createGain(), cv = C.createConvolver();
+  hp.type = 'highpass'; hp.frequency.value = 80; pk.type = 'peaking'; pk.frequency.value = 3500; pk.Q.value = .9; pk.gain.value = 3;
+  cp.threshold.value = -20; cp.ratio.value = 3; cp.attack.value = .005; cp.release.value = .15; dry.gain.value = 1.08; wet.gain.value = .05;
+  const L = C.sampleRate * .45 | 0, ir = C.createBuffer(2, L, C.sampleRate); for (let ch = 0; ch < 2; ch++){ const d = ir.getChannelData(ch); for (let k = 0; k < L; k++) d[k] = (Math.random() * 2 - 1) * Math.pow(1 - k / L, 3); } cv.buffer = ir;
+  src.connect(hp); hp.connect(pk); pk.connect(cp); cp.connect(dry); cp.connect(cv); cv.connect(wet); dry.connect(C.destination); wet.connect(C.destination); } catch(e) {} }
 function play(){
-  if (!P || P.wait) return; au(); if (AU.ctx.state === 'suspended') AU.ctx.resume(); padStart();
+  if (!P || P.wait) return; au(); if (AU.ctx.state === 'suspended') AU.ctx.resume(); padStart(); voiceFX(P.audio);
   AU.mus.gain.setTargetAtTime(AU.on ? musLevel() : 0, AU.ctx.currentTime, .4);
   P.playing = true; P.d.classList.remove('paused'); P.d.classList.add('open'); P.q('.pp').textContent = '❚❚'; bigPlay(false);
   P.q('.menu').classList.remove('on');
@@ -479,7 +512,7 @@ function seek(t){ P.t = clamp(t, 0, P.total - .01); P.wait = false; P.d.classLis
 
 function beatAt(t){ const bs = P.film.beats; for (let i = bs.length - 1; i >= 0; i--) if (t >= bs[i]._t0) return i; return 0; }
 
-function enterBeat(i){
+function enterBeat(i){ if (P) P.prevFOn = !!(P.fired && P.fired.f) && P.cur >= 0 && P.cur === i - 1;
   const film = P.film, b = film.beats[i], prev = film.beats[P.cur], q = P.q;
   P.cur = i; P.fired = {};
   const key = JSON.stringify(b.shot || ['title']);
@@ -517,10 +550,10 @@ function enterBeat(i){
     cap.innerHTML = `<div class="k">${esc(kk)}</div><div class="w">${[...w].map((c, k) => `<i style="animation-delay:${k*.025}s">${c === ' ' ? '&nbsp;' : esc(c)}</i>`).join('')}</div><div class="bar"></div>`;
     if (P.playing) setTimeout(() => sfx('tick', .7), 80); } else cap.innerHTML = '';
   // formula (slams in at b.fAt of the beat)
-  const fm = q('.fm'); fm.className = 'fm' + (b.fPos === 'center' ? '' : ' side'); fm.innerHTML = b.f ? tex(b.f, true) : ''; fm.style.opacity = 0;
-  if (b.fPos === 'center' && b.f) fm.className = 'fm';
+  const fm = q('.fm'); fm.className = 'fm' + (b.fPos === 'center' ? '' : ' side'); const nc = 'fm' + (b.fPos === 'center' || !b.f ? '' : ' side'), nh = b.f ? texC(b.f, true) : '';
+  if (b.f && P.prevFOn && fm.innerHTML){ P.pendF = [nc, nh]; } else { P.pendF = null; fm.className = nc; fm.innerHTML = nh; fm.style.opacity = 0; }   // morph: keep the old formula until the new one is said
   // recap
-  const rc = q('.recap'); rc.innerHTML = b.recap ? b.recap.map(([f, s]) => `<div>${tex(f)}${s ? `<small>${esc(s)}</small>` : ''}</div>`).join('') : '';
+  const rc = q('.recap'); rc.innerHTML = b.recap ? b.recap.map(([f, s]) => `<div>${texC(f)}${s ? `<small>${esc(s)}</small>` : ''}</div>`).join('') : '';
   // info card (theory plan / exam problem steps)
   const ch = q('.cardh'); ch.innerHTML = b.card ? `<div class="card"><div class="k">${esc(b.card.k)}</div><h4>${esc(b.card.h)}</h4><ul>${b.card.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${b.card.foot ? `<div class="ft">${esc(b.card.foot)}</div>` : ''}</div>` : '';
   P.d.classList.toggle('hascard', !!b.card);

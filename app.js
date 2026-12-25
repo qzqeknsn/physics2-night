@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { SCENES, makeMap, fmt } from './scenes.js?v=1798195000';
-import { buildTaskScene, TIP3D } from './tscene.js?v=1798195000';
-import { openFilm, galleryHTML } from './cine.js?v=1798195000';
+import { SCENES, makeMap, fmt } from './scenes.js?v=1798200000';
+import { buildTaskScene, TIP3D } from './tscene.js?v=1798200000';
+import { openFilm, galleryHTML } from './cine.js?v=1798200000';
 {
 const L = window.LEVELS, MCQ = window.MCQ, TH = window.THEORY;
 const $ = id => document.getElementById(id);
